@@ -5,6 +5,20 @@ from normalizers.DataNormalizer import DataNormalizer
 from analytics.analizer import AirQualityAnalyzer
 from pprint import pprint
 
+
+def save_to_json(data: dict):
+    print(f"Start dumping to JSON...")
+    with open("data/data.json", "w", encoding="utf-8") as outfile:
+        json.dump(
+            data,
+            outfile,
+            indent=4,
+            ensure_ascii=False
+        )
+
+    print("Dumping finished...")
+
+
 def main():
     parser = GiosParser()
 
@@ -17,25 +31,19 @@ def main():
 
     print()
     print(len(data))
-    # pprint(data["LUBELSKIE"][:3])
+    pprint(data["LUBELSKIE"][1])
     print("\n\n")
-    # pprint(data["LUBELSKIE"][0].sensor)
-    # print("\n\n")
 
     normalizer = DataNormalizer()
     clean_data = normalizer.clean(data)
 
-    print(f"Start dumping to JSON...")
-    with open("data/data.json", "w", encoding="utf-8") as outfile:
-        json.dump(
-            clean_data,
-            outfile,
-            indent=4,
-            ensure_ascii=False
-        )
+    save_to_json(clean_data)
 
+    print("\n\n")
+    print("Start analyzing...")
     analyzer = AirQualityAnalyzer()
     analyzer.analyze(clean_data)
+    print("End analyzing")
 
 
 
