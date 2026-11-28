@@ -1,13 +1,15 @@
+from pathlib import Path
 import pandas as pd
-import os
+
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
-class CreateCSV:
-    def __init__(self, path: str = "data/"):
-        self.path = path
+class CsvBuilder    :
+    def __init__(self, path: str | Path = DEFAULT_DATA_DIR):
+        self.path = Path(path)
         self.data = pd.DataFrame()
 
-    def _load(self, clean_data: dict):
+    def _build_dataframe(self, clean_data: dict):
         rows = []
         for stations in clean_data.values():
             for st in stations:
@@ -37,7 +39,7 @@ class CreateCSV:
         print(self.data.head())
         print(self.data.info())
 
-    def create_csv(self, clean_data: dict) -> None:
-        self._load(clean_data)
-        os.makedirs(self.path, exist_ok=True)
-        self.data.to_csv(os.path.join(self.path, "data.csv"), index=False, encoding="utf-8-sig")
+    def to_csv(self, clean_data: dict) -> None:
+        self._build_dataframe(clean_data)
+        self.path.mkdir(parents=True, exist_ok=True)
+        self.data.to_csv(self.path / "data.csv", index=False, encoding="utf-8-sig")

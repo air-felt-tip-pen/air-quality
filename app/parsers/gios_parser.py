@@ -1,5 +1,5 @@
-from .Parsers import SensorParser, StationsParser, IndexParser
-from .Data import Data
+from .api_parsers import SensorParser, StationsParser, IndexParser
+from .station_data import StationData
 from copy import deepcopy
 import asyncio
 import aiohttp
@@ -19,9 +19,9 @@ class GiosParser:
         self._station_parser = StationsParser(url)
         self._sensor_parser = SensorParser(url)
         self._index_parser = IndexParser(url)
-        self._data: dict[str, list[Data]] = {}
+        self._data: dict[str, list[StationData]] = {}
 
-    async def _fetch_station_data(self, session: aiohttp.ClientSession, station: dict, semaphore: asyncio.Semaphore) -> Data:
+    async def _fetch_station_data(self, session: aiohttp.ClientSession, station: dict, semaphore: asyncio.Semaphore) -> StationData:
         """
         Get sensors and index for one station.
         :param session: active web session
@@ -33,9 +33,9 @@ class GiosParser:
             self._sensor_parser.fetch(session, station["station_id"], semaphore=semaphore),
             self._index_parser.fetch(session, station["station_id"], semaphore=semaphore)
         )
-        return Data(station, sensors, aq_index)
+        return StationData(station, sensors, aq_index)
 
-    async def _fetch_async(self, wojewodztwo: str | None = None) -> dict[str, list[Data]]:
+    async def _fetch_async(self, wojewodztwo: str | None = None) -> dict[str, list[StationData]]:
         """
         Download data for all stations or one region.
         :param wojewodztwo: region name to filter (optional)
@@ -60,7 +60,7 @@ class GiosParser:
                     grouped[woj] = []
                 grouped[woj].append(st)
 
-            result: dict[str, list[Data]] = {}
+            result: dict[str, list[StationData]] = {}
             for woj, stations_in_woj in grouped.items():
                 tasks = [self._fetch_station_data(session, st, semaphore=semaphore) for st in stations_in_woj]
                 result[woj] = list(await asyncio.gather(*tasks))
@@ -72,7 +72,7 @@ class GiosParser:
 
         return self.get_data()
 
-    def fetch_voivodeship(self, wojewodztwo: str) -> list[Data]:
+    def fetch_voivodeship(self, wojewodztwo: str) -> list[StationData]:
         """
         Get data for all stations in one region.
         :param wojewodztwo: region name
@@ -85,14 +85,14 @@ class GiosParser:
                 return stations
         return []
 
-    def fetch_all(self) -> dict[str, list[Data]]:
+    def fetch_all(self) -> dict[str, list[StationData]]:
         """
         Get data for all stations in Poland.
         :return: dict with regions and lists of Data objects
         """
         return asyncio.run(self._fetch_async())
 
-    def get_data(self) -> dict[str, list[Data]]:
+    def get_data(self) -> dict[str, list[StationData]]:
         """
         Get a safe copy of saved data.
         :return: dict with regions and lists of Data objects

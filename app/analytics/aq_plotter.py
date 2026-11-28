@@ -1,10 +1,11 @@
-import os
+from pathlib import Path
 import pandas as pd
 
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
+DEFAULT_FIGURE_DIR = Path(__file__).resolve().parent.parent / "data" / "figure"
 
 
 class AirQualityPlotter:
@@ -18,13 +19,13 @@ class AirQualityPlotter:
         "Brak indeksu": "#95a5a6",
     }
 
-    def __init__(self, figure_path: str = "data/figure"):
-        self.figure_path = figure_path
+    def __init__(self, figure_path: str | Path = DEFAULT_FIGURE_DIR):
+        self.figure_path = Path(figure_path)
 
-    def _save(self, fig: plt.Figure, filename: str) -> None:
-        os.makedirs(self.figure_path, exist_ok=True)
+    def _save_figure(self, fig: plt.Figure, filename: str) -> None:
+        self.figure_path.mkdir(parents=True, exist_ok=True)
         fig.tight_layout()
-        fig.savefig(os.path.join(self.figure_path, filename), dpi=150)
+        fig.savefig(self.figure_path / filename, dpi=150)
         plt.close(fig)
 
     def plot_regions(self, woj: dict, powiat: dict, code: str, hour: str) -> None:
@@ -47,7 +48,7 @@ class AirQualityPlotter:
             ax.bar_label(bars, fmt="%.2f µg/m³")
 
         fig.suptitle(f"Najlepsze i najgorsze regiony – {code} (godz. {hour})")
-        self._save(fig, f"regions_{code}.png")
+        self._save_figure(fig, f"regions_{code}.png")
 
     def plot_index_pie(self, counts: pd.Series, hour: str) -> None:
         fig, ax = plt.subplots(figsize=(8, 5))
@@ -64,4 +65,4 @@ class AirQualityPlotter:
             bbox_to_anchor=(1, 0.5),
         )
         ax.set_title(f"Rozkład stacji według indeksu GIOŚ (godz. {hour})")
-        self._save(fig, "index_distribution.png")
+        self._save_figure(fig, "index_distribution.png")

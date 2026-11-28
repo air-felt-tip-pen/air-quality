@@ -143,7 +143,7 @@ class DataNormalizer:
             clean[str(sensor_id)] = {
                 "sensor_id": sensor_id,
                 "code": code,
-                "name": self._text(s.get("name") or s.get("Name")) or code,
+                "name": self._text(s.get("name")) or code,
                 "value": round(val, 3),
                 "date": dt.strftime("%Y-%m-%d %H:%M:%S"),
                 "index": idx,

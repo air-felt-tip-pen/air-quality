@@ -1,19 +1,22 @@
-import os
+from pathlib import Path
 import pandas as pd
 
-from analytics.creator_csv import CreateCSV
-from analytics.AQPlotter import AirQualityPlotter
+from analytics.csv_creator import CsvBuilder
+from analytics.aq_plotter import AirQualityPlotter
+
+DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
 
 
 class AirQualityAnalyzer:
     POLLUTANTS = ["PM10", "PM2.5", "O3", "NO2", "SO2"]
 
-    def __init__(self, path: str = "data/"):
-        self.csv = CreateCSV(path)
-        self.plotter = AirQualityPlotter(os.path.join(path, "figure"))
+    def __init__(self, path: str | Path = DEFAULT_DATA_DIR):
+        base_path = Path(path)
+        self.csv = CsvBuilder(base_path)
+        self.plotter = AirQualityPlotter(base_path / "figure")
         self.data = pd.DataFrame()
 
-    def get_extremes(self, group_col: str, code: str) -> dict:
+    def find_best_and_worst(self, group_col: str, code: str) -> dict:
         means = self.data.dropna(subset=[group_col, code]).groupby(group_col)[code].mean()
         if means.empty:
             return {}
@@ -25,7 +28,7 @@ class AirQualityAnalyzer:
         }
 
     def analyze(self, clean_data: dict) -> None:
-        self.csv.create_csv(clean_data)
+        self.csv.to_csv(clean_data)
         self.data = self.csv.data
 
         dates = self.data["data_hour"].dropna()
@@ -37,8 +40,8 @@ class AirQualityAnalyzer:
             if code not in self.data:
                 continue
 
-            woj = self.get_extremes("wojewodztwo", code)
-            powiat = self.get_extremes("powiat", code)
+            woj = self.find_best_and_worst("wojewodztwo", code)
+            powiat = self.find_best_and_worst("powiat", code)
 
             if woj and powiat:
                 self.plotter.plot_regions(woj, powiat, code, hour)

@@ -1,4 +1,4 @@
-class Data:
+class StationData:
     """
     Class for station data, its sensors, and air quality index.
     """
@@ -28,14 +28,14 @@ class Data:
         self._coords = station.get("coords")
 
         self._aq_index = aq_index or {}
-        self.sensor = {
+        self.sensors = {
             s["sensor_id"]: s
             for s in sensors
             if s.get("sensor_id") is not None
         }
 
     @property
-    def overall_station_index(self) -> str:
+    def station_index(self) -> str:
         """
         Get the main air quality index for the station.
         :return: index name as string
@@ -51,9 +51,9 @@ class Data:
         pollutant_indices = self._aq_index.get("pollutants", {})
         individual = {}
 
-        for sensor_id, data in self.sensor.items():
-            code = data.get("Kod")
-            value = data.get("Value")
+        for sensor_id, data in self.sensors.items():
+            code = data.get("code")
+            value = data.get("value")
             is_stale = data.get("is_stale", True)
 
             if value is not None and not is_stale:
@@ -63,9 +63,9 @@ class Data:
 
             individual[sensor_id] = {
                 "code": code,
-                "name": data.get("Name"),
+                "name": data.get("name"),
                 "value": value,
-                "date": data.get("Data"),
+                "date": data.get("date"),
                 "is_stale": is_stale,
                 "index": sensor_index,
             }
@@ -77,7 +77,7 @@ class Data:
             "powiat": self._powiat,
             "wojewodztwo": self._wojewodztwo,
             "coords": self._coords,
-            "overall_index": self.overall_station_index,
+            "overall_index": self.station_index,
             "index_calc_date": self._aq_index.get("calc_date"),
             "sensors": individual,
         }
@@ -130,7 +130,7 @@ class Data:
         Return station info as text.
         """
         return (
-            f"{self._wojewodztwo} {self._powiat} {self._station_id} ({self._station_name}): {self.overall_station_index}"
+            f"{self._wojewodztwo} {self._powiat} {self._station_id} ({self._station_name}): {self.station_index}"
         )
 
     def __repr__(self) -> str:

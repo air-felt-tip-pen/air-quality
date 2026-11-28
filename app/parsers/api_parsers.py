@@ -172,10 +172,10 @@ class SensorParser(BaseParser):
 
         return {
             "sensor_id": sensor_id,
-            "Name": sensor_meta.get("Wskaźnik"),
-            "Kod": sensor_meta.get("Wskaźnik - kod"),
-            "Value": latest.get("Wartość") if latest else None,
-            "Data": date_str,
+            "name": sensor_meta.get("Wskaźnik"),
+            "code": sensor_meta.get("Wskaźnik - kod"),
+            "value": latest.get("Wartość") if latest else None,
+            "date": date_str,
             "is_stale": self._is_data_stale(date_str),
         }
 
