@@ -9,6 +9,9 @@ DEFAULT_FIGURE_DIR = Path(__file__).resolve().parent.parent / "data" / "figure"
 
 
 class AirQualityPlotter:
+    """
+    Class for drawing and saving air quality charts.
+    """
     INDEX_COLORS = {
         "Bardzo dobry": "#2ecc71",
         "Dobry": "#82e0aa",
@@ -20,19 +23,37 @@ class AirQualityPlotter:
     }
 
     def __init__(self, figure_path: str | Path = DEFAULT_FIGURE_DIR):
+        """
+        :param figure_path: folder path for saving chart images
+        """
         self.figure_path = Path(figure_path)
 
     def _save_figure(self, fig: plt.Figure, filename: str) -> None:
+        """
+        Save a chart image safely and close it to free memory.
+        :param fig: matplotlib figure object
+        :param filename: output image file name
+        """
         self.figure_path.mkdir(parents=True, exist_ok=True)
+        final_path = self.figure_path / filename
+        tmp_path = self.figure_path / f".tmp_{filename}"
+
         fig.tight_layout()
-        fig.savefig(self.figure_path / filename, dpi=150)
+        fig.savefig(tmp_path, dpi=150)
         plt.close(fig)
+        tmp_path.replace(final_path)
 
     def plot_regions(self, woj: dict, powiat: dict, code: str, hour: str) -> None:
+        """
+        Draw bar charts comparing the best and worst regions for one pollutant.
+        :param woj: dict with best and worst voivodeship stats
+        :param powiat: dict with best and worst powiat stats
+        :param code: pollutant code (like 'PM10' or 'O3')
+        :param hour: measurement time as string (HH:MM)
+        """
         fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
 
         for ax, title, stats in [(axes[0], "Województwa", woj), (axes[1], "Powiaty", powiat)]:
-
             labels = [f"Najlepsze:\n{stats['best_name']}", f"Najgorsze:\n{stats['worst_name']}"]
             values = [stats["best_avg"], stats["worst_avg"]]
 
@@ -51,6 +72,14 @@ class AirQualityPlotter:
         self._save_figure(fig, f"regions_{code}.png")
 
     def plot_index_pie(self, counts: pd.Series, hour: str) -> None:
+        """
+        Draw a pie chart showing how many stations have each air quality index.
+        :param counts: pandas Series with station counts for each index
+        :param hour: measurement time as string (HH:MM)
+        """
+        if counts.empty:
+            return
+
         fig, ax = plt.subplots(figsize=(8, 5))
         colors = [self.INDEX_COLORS.get(label, "#bdc3c7") for label in counts.index]
 
