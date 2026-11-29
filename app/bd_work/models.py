@@ -10,11 +10,16 @@ DEFAULT_DB_URL = f"sqlite:///{DEFAULT_DB_PATH}"
 
 
 class Base(DeclarativeBase):
+    """
+    Base class for all database tables.
+    """
     pass
 
 
 class ParsingLog(Base):
-    """Логи запусків: успішність, кількість станцій та час виконання кожного етапу."""
+    """
+    Table for run logs, station count, and time for each step.
+    """
 
     __tablename__ = "parsing_logs"
 
@@ -37,6 +42,9 @@ class ParsingLog(Base):
     )
 
     def __repr__(self) -> str:
+        """
+        Return text representation of the log object.
+        """
         return (
             f"ParsingLog(id={self.id!r}, successful={self.successful!r}, "
             f"stations={self.stations_count!r}, total_time={self.total_time!r}s)"
@@ -44,7 +52,9 @@ class ParsingLog(Base):
 
 
 class AirQualitySummary(Base):
-    """Ключові показники якості повітря, обчислені в AirQualityAnalyzer."""
+    """
+    Table for main air quality results from analyzer.
+    """
 
     __tablename__ = "air_quality_summaries"
 
@@ -67,6 +77,9 @@ class AirQualitySummary(Base):
     log: Mapped["ParsingLog"] = relationship(back_populates="summary")
 
     def __repr__(self) -> str:
+        """
+        Return text representation of the summary object.
+        """
         return (
             f"AirQualitySummary(id={self.id!r}, best_woj={self.best_voivodeship!r}, "
             f"worst_woj={self.worst_voivodeship!r}, avg_pm10={self.avg_poland_pm10!r})"
@@ -74,10 +87,18 @@ class AirQualitySummary(Base):
 
 
 def get_engine(db_url: str = DEFAULT_DB_URL):
+    """
+    Create a database engine.
+    :param db_url: link to the database
+    :return: SQLAlchemy engine object
+    """
     return create_engine(db_url)
 
 
 def init_db(engine=None) -> None:
-    """Створює таблиці, якщо база запускається вперше."""
+    """
+    Create database tables if the database runs for the first time.
+    :param engine: SQLAlchemy engine object (optional)
+    """
     target_engine = engine or get_engine()
     Base.metadata.create_all(target_engine)
