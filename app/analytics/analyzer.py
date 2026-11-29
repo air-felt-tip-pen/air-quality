@@ -22,6 +22,8 @@ class AirQualityAnalyzer:
         self.plotter = AirQualityPlotter(base_path / "figure")
         self.data = pd.DataFrame()
 
+        self.info = {}
+
     def find_best_and_worst(self, group_col: str, code: str) -> dict[str, float | str]:
         """
         Find regions with the lowest and highest average pollution.
@@ -39,7 +41,7 @@ class AirQualityAnalyzer:
             "worst_avg": float(means.max()),
         }
 
-    def analyze(self, clean_data: dict) -> None:
+    def analyze(self, clean_data: dict) -> dict:
         """
         Save data to CSV and generate all air quality charts.
         :param clean_data: dict with cleaned station data
@@ -61,3 +63,13 @@ class AirQualityAnalyzer:
 
             if woj and powiat:
                 self.plotter.plot_regions(woj, powiat, code, hour)
+
+        self.info = {
+            "wojewodztwo": self.data["wojewodztwo"].value_counts().to_dict(),
+            "powiat": self.data["powiat"].value_counts().to_dict(),
+            "sensors_count": self.data["sensors_count"].value_counts().to_dict(),
+            "index_rank": self.data["index_rank"].value_counts().to_dict(),
+            "data_hour": self.data["data_hour"].value_counts().to_dict(),
+
+        }
+        return self.info

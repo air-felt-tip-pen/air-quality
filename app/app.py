@@ -12,7 +12,6 @@ DATA_FILE = DATA_DIR / "data.json"
 
 
 def save_json(data: dict):
-    print(f"Start dumping to JSON...")
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     with open(DATA_FILE, "w", encoding="utf-8") as outfile:
         json.dump(
@@ -21,8 +20,6 @@ def save_json(data: dict):
             indent=4,
             ensure_ascii=False
         )
-
-    print("Dumping finished...")
 
 
 def main():
@@ -35,21 +32,31 @@ def main():
     parse_time = perf_counter() - start
     print(f"Parsing finished in {parse_time:.2f}s.")
 
-    print()
-    print(len(data))
-    pprint(data["LUBELSKIE"][1])
     print("\n\n")
-
+    print("Start cleaning...")
+    start = perf_counter()
     normalizer = DataNormalizer()
     clean_data = normalizer.clean(data)
+    print("Cleaning finished in {:.2f}s.".format(perf_counter() - start))
 
+
+    print("\n\n")
+    print("Start dumping to JSON...")
+    start = perf_counter()
     save_json(clean_data)
+    print("Dumping finished in {:.2f}s.".format(perf_counter() - start))
+
 
     print("\n\n")
     print("Start analyzing...")
+    start = perf_counter()
     analyzer = AirQualityAnalyzer(DATA_DIR)
     analyzer.analyze(clean_data)
-    print("End analyzing")
+    print("End analyzing in {:.2f}s.".format(perf_counter() - start))
+
+    print("\n")
+    print("Analyzer info:")
+    pprint(analyzer.info)
 
 
 
