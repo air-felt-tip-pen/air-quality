@@ -43,6 +43,9 @@ class CsvBuilder:
                 })
 
         self.data = pd.DataFrame(rows)
+        if not rows:
+            self.data = pd.DataFrame()
+            return
         self.data["index_rank"] = self.data["index_rank"].astype("Int64")
 
     def info(self) -> None:

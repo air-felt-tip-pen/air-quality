@@ -22,7 +22,8 @@ class AirQualityAnalyzer:
         self.plotter = AirQualityPlotter(base_path / "figure")
         self.data = pd.DataFrame()
 
-        self.info = {}
+        self.info: dict = {}
+        self.summary_stats: dict = {}
 
     def find_best_and_worst(self, group_col: str, code: str) -> dict[str, float | str]:
         """
@@ -41,13 +42,44 @@ class AirQualityAnalyzer:
             "worst_avg": float(means.max()),
         }
 
+    def _build_summary_stats(self) -> dict[str, float | str | None]:
+        """
+        Calculate key summary metrics from the analyzed DataFrame for database storage.
+        """
+        if self.data.empty:
+            return {}
+
+        woj_pm10 = self.find_best_and_worst("wojewodztwo", "PM10")
+        powiat_pm10 = self.find_best_and_worst("powiat", "PM10")
+
+        pm10_series = self.data["PM10"].dropna() if "PM10" in self.data else pd.Series(dtype=float)
+        rank_series = self.data["index_rank"].dropna() if "index_rank" in self.data else pd.Series(dtype=float)
+
+        return {
+            "best_voivodeship": woj_pm10.get("best_name"),
+            "best_voivodeship_pm10": round(woj_pm10["best_avg"], 2) if "best_avg" in woj_pm10 else None,
+            "worst_voivodeship": woj_pm10.get("worst_name"),
+            "worst_voivodeship_pm10": round(woj_pm10["worst_avg"], 2) if "worst_avg" in woj_pm10 else None,
+            "best_powiat": powiat_pm10.get("best_name"),
+            "best_powiat_pm10": round(powiat_pm10["best_avg"], 2) if "best_avg" in powiat_pm10 else None,
+            "worst_powiat": powiat_pm10.get("worst_name"),
+            "worst_powiat_pm10": round(powiat_pm10["worst_avg"], 2) if "worst_avg" in powiat_pm10 else None,
+            "avg_poland_pm10": round(float(pm10_series.mean()), 2) if not pm10_series.empty else None,
+            "avg_index_rank": round(float(rank_series.mean()), 2) if not rank_series.empty else None,
+        }
+
     def analyze(self, clean_data: dict) -> dict:
         """
-        Save data to CSV and generate all air quality charts.
+        Save data to CSV, generate all air quality charts, and compute summary stats.
         :param clean_data: dict with cleaned station data
         """
         self.csv.to_csv(clean_data)
         self.data = self.csv.data
+
+        if self.data.empty:
+            self.info = {}
+            self.summary_stats = {}
+            return self.summary_stats
 
         dates = self.data["data_hour"].dropna()
         hour = str(dates.max())[11:16] if not dates.empty else "--:--"
@@ -70,6 +102,6 @@ class AirQualityAnalyzer:
             "sensors_count": self.data["sensors_count"].value_counts().to_dict(),
             "index_rank": self.data["index_rank"].value_counts().to_dict(),
             "data_hour": self.data["data_hour"].value_counts().to_dict(),
-
         }
-        return self.info
+        self.summary_stats = self._build_summary_stats()
+        return self.summary_stats

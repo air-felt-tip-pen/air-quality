@@ -1,64 +1,105 @@
 import json
 from pathlib import Path
 from time import perf_counter
+from pprint import pprint
+
 from parsers.gios_parser import GiosParser
 from normalizers.data_normalizer import DataNormalizer
 from analytics.analyzer import AirQualityAnalyzer
-from pprint import pprint
+from bd_work.repository import AirQualityRepository
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
-DATA_FILE = DATA_DIR / "data.json"
 
 
-def save_json(data: dict):
-    DATA_DIR.mkdir(parents=True, exist_ok=True)
-    with open(DATA_FILE, "w", encoding="utf-8") as outfile:
-        json.dump(
-            data,
-            outfile,
-            indent=4,
-            ensure_ascii=False
-        )
+class BackEnd:
+    """
+    Coordinates data fetching, cleaning, JSON export, analysis, and DB logging.
+    """
 
+    def __init__(self, data_dir: str | Path = DATA_DIR):
+        self.data_dir = Path(data_dir)
+        self.data_file = self.data_dir / "data.json"
 
-def main():
-    parser = GiosParser()
+        self.parser = GiosParser()
+        self.normalizer = DataNormalizer()
+        self.analyzer = AirQualityAnalyzer(self.data_dir)
+        self.repository = AirQualityRepository()
 
-    print("Start parsing...")
-    start = perf_counter()
-    parser.fetch_all()
-    data = parser.get_data()
-    parse_time = perf_counter() - start
-    print(f"Parsing finished in {parse_time:.2f}s.")
+        self.timings: dict[str, float] = {}
 
-    print("\n\n")
-    print("Start cleaning...")
-    start = perf_counter()
-    normalizer = DataNormalizer()
-    clean_data = normalizer.clean(data)
-    print("Cleaning finished in {:.2f}s.".format(perf_counter() - start))
+    def save_json(self, data: dict) -> None:
+        self.data_dir.mkdir(parents=True, exist_ok=True)
+        with open(self.data_file, "w", encoding="utf-8") as outfile:
+            json.dump(data, outfile, indent=4, ensure_ascii=False)
 
+    def _timed(self, stage: str, func, *args, **kwargs):
+        start = perf_counter()
+        result = func(*args, **kwargs)
+        self.timings[stage] = round(perf_counter() - start, 4)
+        return result
 
-    print("\n\n")
-    print("Start dumping to JSON...")
-    start = perf_counter()
-    save_json(clean_data)
-    print("Dumping finished in {:.2f}s.".format(perf_counter() - start))
+    def run(self) -> dict:
+        self.timings = {
+            "parse_time": 0.0,
+            "clean_time": 0.0,
+            "json_time": 0.0,
+            "analyze_time": 0.0,
+            "total_time": 0.0,
+        }
+        total_start = perf_counter()
+        stations_count = 0
 
+        try:
+            print("Start parsing...")
+            data = self._timed("parse_time", self.parser.fetch_all)
+            print(f"Parsing finished in {self.timings['parse_time']:.2f}s\n")
 
-    print("\n\n")
-    print("Start analyzing...")
-    start = perf_counter()
-    analyzer = AirQualityAnalyzer(DATA_DIR)
-    analyzer.analyze(clean_data)
-    print("End analyzing in {:.2f}s.".format(perf_counter() - start))
+            print("Start cleaning...")
+            clean_data = self._timed("clean_time", self.normalizer.clean, data)
+            stations_count = sum(len(stations) for stations in clean_data.values())
+            print(f"Cleaning finished in {self.timings['clean_time']:.2f}s\n")
 
-    print("\n")
-    print("Analyzer info:")
-    pprint(analyzer.info)
+            print("Start dumping to JSON...")
+            self._timed("json_time", self.save_json, clean_data)
+            print(f"Dumping finished in {self.timings['json_time']:.2f}s\n")
 
+            print("Start analyzing...")
+            summary_stats = self._timed("analyze_time", self.analyzer.analyze, clean_data)
+            print(f"Analyzing finished in {self.timings['analyze_time']:.2f}s\n")
+
+            self.timings["total_time"] = round(perf_counter() - total_start, 4)
+
+            self.repository.save_run(
+                successful=True,
+                stations_count=stations_count,
+                timings=self.timings,
+                summary_data=summary_stats,
+            )
+
+            print("Timings summary:")
+            pprint(self.timings)
+            print("\nSummary stats saved to DB:")
+            pprint(summary_stats)
+
+            return {
+                "successful": True,
+                "stations_count": stations_count,
+                "timings": self.timings,
+                "summary": summary_stats,
+            }
+
+        except Exception as exc:
+            self.timings["total_time"] = round(perf_counter() - total_start, 4)
+            self.repository.save_run(
+                successful=False,
+                stations_count=stations_count,
+                timings=self.timings,
+                error_message=str(exc),
+            )
+            raise
 
 
 if __name__ == "__main__":
-    main()
+    app = BackEnd()
+    app.run()
