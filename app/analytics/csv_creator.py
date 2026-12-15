@@ -1,7 +1,9 @@
 from pathlib import Path
 import pandas as pd
 
-DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+from config import DATA_DIR, TARGET_POLLUTANTS
+
+DEFAULT_DATA_DIR = DATA_DIR
 
 
 class CsvBuilder:
@@ -27,7 +29,7 @@ class CsvBuilder:
                 dates = [s["date"] for s in st["sensors"].values()]
                 data_hour = st["index_calc_date"] or (max(dates) if dates else None)
 
-                rows.append({
+                row = {
                     "wojewodztwo": st["wojewodztwo"],
                     "powiat": st["powiat"],
                     "station_id": st["station_id"],
@@ -35,12 +37,10 @@ class CsvBuilder:
                     "overall_index": st["overall_index"],
                     "index_rank": st["index_rank"],
                     "data_hour": data_hour,
-                    "PM10": sensors.get("PM10"),
-                    "PM2.5": sensors.get("PM2.5"),
-                    "O3": sensors.get("O3"),
-                    "NO2": sensors.get("NO2"),
-                    "SO2": sensors.get("SO2"),
-                })
+                }
+                for code in TARGET_POLLUTANTS:
+                    row[code] = sensors.get(code)
+                rows.append(row)
 
         self.data = pd.DataFrame(rows)
         if not rows:

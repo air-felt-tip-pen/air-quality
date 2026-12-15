@@ -1,10 +1,16 @@
 from abc import ABC, abstractmethod
 import asyncio
+from contextlib import nullcontext
 import logging
 import aiohttp
-from datetime import datetime, timedelta
-from zoneinfo import ZoneInfo
-from contextlib import nullcontext
+
+from config import (
+    GIOS_BASE_URL,
+    REQUEST_TIMEOUT,
+    SENSORS_PAGE_SIZE,
+    STATIONS_PAGE_SIZE,
+    TARGET_POLLUTANTS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -23,15 +29,15 @@ class BaseParser(ABC):
         if url and not url.startswith("https://"):
             raise ValueError("Url must start with 'https://'")
 
-        self._URL = (url or "https://api.gios.gov.pl/pjp-api/v1/rest").rstrip("/")
+        self._URL = (url or GIOS_BASE_URL).rstrip("/")
 
     async def _make_request(
-            self,
-            session: aiohttp.ClientSession,
-            endpoint: str,
-            timeout: int = 8,
-            semaphore: asyncio.Semaphore | None = None,
-            context: str | None = None,
+        self,
+        session: aiohttp.ClientSession,
+        endpoint: str,
+        timeout: int = REQUEST_TIMEOUT,
+        semaphore: asyncio.Semaphore | None = None,
+        context: str | None = None,
     ) -> dict | None:
         """
         Send a GET request to the API and return JSON.
@@ -48,6 +54,9 @@ class BaseParser(ABC):
         async with limiter:
             try:
                 async with session.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as response:
+                    if response.status == 400:
+                        logger.debug("%s: HTTP 400", label)
+                        return None
                     if response.status != 200:
                         logger.warning("%s: HTTP %s", label, response.status)
                         return None
@@ -72,7 +81,6 @@ class BaseParser(ABC):
         Abstract method to download data from API.
         """
         pass
-
 
 
 class StationsParser(BaseParser):
@@ -104,7 +112,7 @@ class StationsParser(BaseParser):
         """
         all_raw_stations = []
         page = 0
-        size = 500
+        size = STATIONS_PAGE_SIZE
         while True:
             data = await self._make_request(
                 session,
@@ -117,13 +125,13 @@ class StationsParser(BaseParser):
                     raise ConnectionError("Failed to fetch stations from GIOŚ API")
                 break
 
-            raw_stations = data.get("Lista stacji pomiarowych", [])
+            raw_stations = data.get("Lista stacji pomiarowych") or []
             if not raw_stations:
                 break
 
             all_raw_stations.extend(raw_stations)
 
-            total_pages: None | int = data.get("totalPages")
+            total_pages: int | None = data.get("totalPages")
             if total_pages is not None and page + 1 >= total_pages:
                 break
             if len(raw_stations) < size:
@@ -131,42 +139,31 @@ class StationsParser(BaseParser):
 
             page += 1
 
-        return [
-            {
-                "city_id": i.get("Identyfikator miasta"),
-                "station_id": i.get("Identyfikator stacji"),
-                "station_name": i.get("Nazwa stacji"),
-                "powiat": i.get("Powiat") or "Inne",
-                "wojewodztwo": i.get("Województwo") or "INNE",
-                "coords": self._parse_coords(i.get("WGS84 φ N"), i.get("WGS84 λ E")),
-            }
-            for i in all_raw_stations
-        ]
+        stations: list[dict] = []
+        seen_ids: set = set()
+        for item in all_raw_stations:
+            station_id = item.get("Identyfikator stacji")
+            if station_id is not None:
+                if station_id in seen_ids:
+                    continue
+                seen_ids.add(station_id)
+            stations.append(
+                {
+                    "city_id": item.get("Identyfikator miasta"),
+                    "station_id": station_id,
+                    "station_name": item.get("Nazwa stacji"),
+                    "powiat": item.get("Powiat") or "Inne",
+                    "wojewodztwo": item.get("Województwo") or "INNE",
+                    "coords": self._parse_coords(item.get("WGS84 φ N"), item.get("WGS84 λ E")),
+                }
+            )
+        return stations
 
 
 class SensorParser(BaseParser):
     """
     Parser for getting sensors and their values for a station.
     """
-
-    _WARSAW_TIMEZONE = ZoneInfo('Europe/Warsaw')
-
-    @classmethod
-    def _is_data_stale(cls, date_str: str | None, max_age_hours: int = 3) -> bool:
-        """
-        Check if measurement date is too old.
-        :param date_str: date and time as string
-        :param max_age_hours: max hours before data is old
-        :return: True if old, False if fresh
-        """
-        if not date_str:
-            return True
-        try:
-            data = datetime.strptime(date_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=cls._WARSAW_TIMEZONE)
-            now = datetime.now(cls._WARSAW_TIMEZONE)
-            return (now - data) > timedelta(hours=max_age_hours)
-        except ValueError:
-            return True
 
     async def _fetch_single_sensor(self, session: aiohttp.ClientSession, sensor_meta: dict, semaphore: asyncio.Semaphore | None = None) -> dict:
         """
@@ -186,24 +183,21 @@ class SensorParser(BaseParser):
 
         latest = None
         if data:
-            history = data.get("Lista danych pomiarowych", [])
+            history = data.get("Lista danych pomiarowych") or []
             valid_data = [m for m in history if m.get("Wartość") is not None]
             latest = max(valid_data, key=lambda m: m.get("Data") or "", default=None)
-
-        date_str = latest.get("Data") if latest else None
 
         return {
             "sensor_id": sensor_id,
             "name": sensor_meta.get("Wskaźnik"),
-            "code": sensor_meta.get("Wskaźnik - kod"),
+            "code": (sensor_meta.get("Wskaźnik - kod") or "").strip(),
             "value": latest.get("Wartość") if latest else None,
-            "date": date_str,
-            "is_stale": self._is_data_stale(date_str),
+            "date": latest.get("Data") if latest else None,
         }
 
     async def fetch(self, session: aiohttp.ClientSession, station_id: str | int | None = None, semaphore: asyncio.Semaphore | None = None, *args, **kwargs) -> list[dict]:
         """
-        Download all sensors and their values for one station.
+        Download target sensors and their values for one station.
         :param session: active web session
         :param station_id: ID of the station
         :param semaphore: limit for parallel requests
@@ -214,7 +208,7 @@ class SensorParser(BaseParser):
 
         data = await self._make_request(
             session,
-            f"/station/sensors/{station_id}",
+            f"/station/sensors/{station_id}?size={SENSORS_PAGE_SIZE}",
             semaphore=semaphore,
             context=f"Station {station_id}",
         )
@@ -223,18 +217,22 @@ class SensorParser(BaseParser):
                 logger.warning("Station %s: empty sensors payload", station_id)
             return []
 
-        sensors = data.get("Lista stanowisk pomiarowych dla podanej stacji", [])
-        tasks = [self._fetch_single_sensor(session, s, semaphore=semaphore) for s in sensors]
+        sensors = data.get("Lista stanowisk pomiarowych dla podanej stacji") or []
+        tasks = [
+            self._fetch_single_sensor(session, s, semaphore=semaphore)
+            for s in sensors
+            if (s.get("Wskaźnik - kod") or "").strip() in TARGET_POLLUTANTS
+            and s.get("Identyfikator stanowiska") is not None
+        ]
+        if not tasks:
+            return []
         return list(await asyncio.gather(*tasks))
-
 
 
 class IndexParser(BaseParser):
     """
     Parser for getting air quality index for a station.
     """
-    _POLLUTANTS = ("PM10", "PM2.5", "O3", "NO2", "SO2")
-
 
     @staticmethod
     def _get_pollutant_index(raw_index: dict[str, str], code: str) -> str:
@@ -246,7 +244,7 @@ class IndexParser(BaseParser):
         """
         keys = (
             f"Nazwa kategorii indeksu dla wskaźnika {code}",
-            f"Nazwa kategorii indeksu dla wskażnika {code}"
+            f"Nazwa kategorii indeksu dla wskażnika {code}",
         )
         for key in keys:
             value = raw_index.get(key)
@@ -278,7 +276,7 @@ class IndexParser(BaseParser):
 
         pollutants = {
             code: self._get_pollutant_index(raw_index, code)
-            for code in self._POLLUTANTS
+            for code in TARGET_POLLUTANTS
         }
 
         return {

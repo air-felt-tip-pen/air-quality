@@ -2,17 +2,6 @@ class StationData:
     """
     Class for station data, its sensors, and air quality index.
     """
-    _INDEX_RANK = {
-        "Bardzo dobry": 1,
-        "Dobry": 2,
-        "Umiarkowany": 3,
-        "Dostateczny": 4,
-        "Zły": 5,
-        "Bardzo zły": 6,
-    }
-
-    _RANK_TO_LABEL = {rank: label for label, rank in _INDEX_RANK.items()}
-
 
     def __init__(self, station: dict, sensors: list[dict], aq_index: dict | None = None):
         """
@@ -28,7 +17,7 @@ class StationData:
         self._coords = station.get("coords")
 
         self._aq_index = aq_index or {}
-        self.sensors = {
+        self.sensors: dict[int, dict] = {
             s["sensor_id"]: s
             for s in sensors
             if s.get("sensor_id") is not None
@@ -42,7 +31,6 @@ class StationData:
         """
         return self._aq_index.get("overall_index") or "Brak indeksu"
 
-
     def to_dict(self) -> dict:
         """
         Convert all station and sensor data to a dictionary.
@@ -54,19 +42,18 @@ class StationData:
         for sensor_id, data in self.sensors.items():
             code = data.get("code")
             value = data.get("value")
-            is_stale = data.get("is_stale", True)
 
-            if value is not None and not is_stale:
+            if value is not None:
                 sensor_index = pollutant_indices.get(code, "Brak indeksu")
             else:
                 sensor_index = "Brak indeksu"
 
             individual[sensor_id] = {
+                "sensor_id": sensor_id,
                 "code": code,
                 "name": data.get("name"),
                 "value": value,
                 "date": data.get("date"),
-                "is_stale": is_stale,
                 "index": sensor_index,
             }
 
@@ -84,57 +71,30 @@ class StationData:
 
     @property
     def city_id(self):
-        """
-        Get city ID.
-        """
         return self._city_id
 
     @property
     def station_id(self):
-        """
-        Get station ID.
-        """
         return self._station_id
 
     @property
     def station_name(self):
-        """
-        Get station name.
-        """
         return self._station_name
 
     @property
     def powiat(self):
-        """
-        Get powiat (district) name.
-        """
         return self._powiat
 
     @property
     def wojewodztwo(self):
-        """
-        Get voivodeship (region) name.
-        """
         return self._wojewodztwo
 
     @property
     def coords(self) -> dict[str, float] | None:
-        """
-        Get station coordinates.
-        :return: dict with coordinates or None
-        """
         return self._coords
 
     def __str__(self) -> str:
-        """
-        Return station info as text.
-        """
-        return (
-            f"{self._wojewodztwo} {self._powiat} {self._station_id} ({self._station_name}): {self.station_index}"
-        )
+        return f"{self._wojewodztwo} {self._powiat} {self._station_id} ({self._station_name}): {self.station_index}"
 
     def __repr__(self) -> str:
-        """
-        Return text representation of the object.
-        """
         return self.__str__()

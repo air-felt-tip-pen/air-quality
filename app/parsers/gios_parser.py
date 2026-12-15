@@ -1,5 +1,6 @@
 from .api_parsers import SensorParser, StationsParser, IndexParser
 from .station_data import StationData
+from config import MAX_CONCURRENT_REQUESTS
 from copy import deepcopy
 import asyncio
 import logging
@@ -14,7 +15,7 @@ class GiosParser:
     Main parser class to get air quality data from GIOS API.
     """
 
-    def __init__(self, url: str = "", max_concurrent: int = 25):
+    def __init__(self, url: str = "", max_concurrent: int = MAX_CONCURRENT_REQUESTS):
         """
         :param url: base API link
         :param max_concurrent: max number of requests at the same time
@@ -92,7 +93,9 @@ class GiosParser:
 
     def _log_diagnostics(self, result: dict[str, list[StationData]]) -> dict:
         """
-        Compute and log diagnostic statistics for the parsed station data.
+        Count and log summary numbers for parsed stations and sensors.
+        :param result: dict with region names and lists of StationData
+        :return: dict with diagnostic counts and station IDs
         """
         all_stations = [st for stations in result.values() for st in stations]
         total_stations = len(all_stations)
@@ -112,7 +115,7 @@ class GiosParser:
         }
 
         logger.info(
-            "Parsing diagnostics: total_stations=%d, valid_index=%d, zero_sensors=%d, active_index_without_sensors=%d",
+            "Parsing diagnostics: total_stations = %d, valid_index = %d, zero_sensors = %d, active_index_without_sensors = %d",
             total_stations,
             valid_index_count,
             zero_sensors_count,

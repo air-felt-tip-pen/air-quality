@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 from time import perf_counter
 
+from config import DATA_DIR
 from parsers.gios_parser import GiosParser
 from normalizers.data_normalizer import DataNormalizer
 from analytics.analyzer import AirQualityAnalyzer
@@ -12,9 +13,6 @@ from logging_config import setup_logging
 setup_logging()
 logger = logging.getLogger(__name__)
 
-BASE_DIR = Path(__file__).resolve().parent
-DATA_DIR = BASE_DIR / "data"
-
 
 class BackEnd:
     """
@@ -22,6 +20,10 @@ class BackEnd:
     """
 
     def __init__(self, data_dir: str | Path = DATA_DIR):
+        """
+        Set up folders, parser, normalizer, analyzer, and database repository.
+        :param data_dir: folder path for saving output files
+        """
         self.data_dir = Path(data_dir)
         self.data_file = self.data_dir / "data.json"
 
@@ -33,17 +35,31 @@ class BackEnd:
         self.timings: dict[str, float] = {}
 
     def save_json(self, data: dict) -> None:
+        """
+        Save cleaned data to the JSON file.
+        :param data: dict with cleaned station data
+        """
         self.data_dir.mkdir(parents=True, exist_ok=True)
         with open(self.data_file, "w", encoding="utf-8") as outfile:
             json.dump(data, outfile, indent=4, ensure_ascii=False)
 
     def _timed(self, stage: str, func, *args, **kwargs):
+        """
+        Run one step and save how many seconds it took.
+        :param stage: step name in timings dict
+        :param func: function to call
+        :return: result from the function
+        """
         start = perf_counter()
         result = func(*args, **kwargs)
         self.timings[stage] = round(perf_counter() - start, 4)
         return result
 
     def run(self) -> dict:
+        """
+        Run the full pipeline: parse, clean, save JSON, analyze, and save to database.
+        :return: dict with run status, station count, timings, and summary
+        """
         self.timings = {
             "parse_time": 0.0,
             "clean_time": 0.0,

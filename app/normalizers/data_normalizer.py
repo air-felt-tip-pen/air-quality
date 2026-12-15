@@ -2,7 +2,14 @@ from datetime import datetime
 import math
 import re
 from typing import Any
-from zoneinfo import ZoneInfo
+
+from config import (
+    INDEX_MAP,
+    MAX_DATA_AGE_HOURS,
+    POLAND_LAT_BOUNDS,
+    POLAND_LON_BOUNDS,
+    WARSAW_TZ,
+)
 
 
 class DataNormalizer:
@@ -10,18 +17,11 @@ class DataNormalizer:
     Normalizes, validates, and filters air quality data parsed from GIOS API.
     """
 
-    INDEX_RANK: dict[str, int] = {
-        "Bardzo dobry": 1,
-        "Dobry": 2,
-        "Umiarkowany": 3,
-        "Dostateczny": 4,
-        "Zły": 5,
-        "Bardzo zły": 6,
-    }
+    INDEX_RANK: dict[str, int] = dict(INDEX_MAP)
     _INDEX_LOOKUP = {k.casefold(): k for k in INDEX_RANK}
-    _WARSAW_TIMEZONE = ZoneInfo("Europe/Warsaw")
-    _PL_LAT = (49.0, 55.0)
-    _PL_LON = (14.0, 24.5)
+    _WARSAW_TIMEZONE = WARSAW_TZ
+    _PL_LAT = POLAND_LAT_BOUNDS
+    _PL_LON = POLAND_LON_BOUNDS
 
     def __init__(
         self,
@@ -29,14 +29,14 @@ class DataNormalizer:
         require_sensors: bool = False,
         require_coords: bool = False,
         drop_empty_regions: bool = True,
-        max_sensor_age_hours: int | None = None,
+        max_sensor_age_hours: int | None = MAX_DATA_AGE_HOURS,
     ):
         """
         :param drop_empty_stations: remove stations with no valid sensors AND 'Brak indeksu'
         :param require_sensors: remove stations that have 0 valid sensors (even if overall_index exists)
         :param require_coords: remove stations without valid Polish coordinates
         :param drop_empty_regions: remove voivodeships that have 0 stations after filtering
-        :param max_sensor_age_hours: optional max age in hours for sensor readings (None = rely on is_stale)
+        :param max_sensor_age_hours: max age in hours for sensor readings (defaults to MAX_DATA_AGE_HOURS)
         """
         self.drop_empty_stations = drop_empty_stations
         self.require_sensors = require_sensors
@@ -74,6 +74,12 @@ class DataNormalizer:
         return result
 
     def _normalize_station(self, station: Any, fallback_region: str) -> dict | None:
+        """
+        Clean and validate data for one station.
+        :param station: station object or dict
+        :param fallback_region: region name to use if station region is empty
+        :return: cleaned station dict or None if skipped
+        """
         raw = station.to_dict() if hasattr(station, "to_dict") else station
         if not isinstance(raw, dict):
             return None
@@ -88,8 +94,9 @@ class DataNormalizer:
         if station_id is None or not name:
             return None
 
-        coords = self._normalize_coords(raw.get("coords"))
-        if self.require_coords and not coords:
+        raw_coords = raw.get("coords")
+        coords = self._normalize_coords(raw_coords)
+        if (raw_coords is not None and coords is None) or (self.require_coords and not coords):
             return None
 
         overall_index = self._index_label(raw.get("overall_index"))
@@ -116,11 +123,16 @@ class DataNormalizer:
             "sensors": sensors,
         }
 
-    def _normalize_sensors(self, raw_sensors: Any) -> dict[str, dict]:
+    def _normalize_sensors(self, raw_sensors: Any) -> dict[int, dict]:
+        """
+        Clean and filter sensors for one station.
+        :param raw_sensors: dict with raw sensor data
+        :return: dict with valid sensors keyed by sensor ID as int
+        """
         if not isinstance(raw_sensors, dict):
             return {}
 
-        clean: dict[str, dict] = {}
+        clean: dict[int, dict] = {}
         now = datetime.now(self._WARSAW_TIMEZONE)
         items = sorted(
             raw_sensors.items(),
@@ -128,7 +140,7 @@ class DataNormalizer:
         )
 
         for raw_key, s in items:
-            if not isinstance(s, dict) or s.get("is_stale"):
+            if not isinstance(s, dict):
                 continue
 
             val = self._num(s.get("value") if "value" in s else s.get("Value"), float)
@@ -142,7 +154,7 @@ class DataNormalizer:
                 continue
 
             idx = self._index_label(s.get("index"))
-            clean[str(sensor_id)] = {
+            clean[sensor_id] = {
                 "sensor_id": sensor_id,
                 "code": code,
                 "name": self._text(s.get("name")) or code,
@@ -155,6 +167,11 @@ class DataNormalizer:
         return clean
 
     def _normalize_coords(self, coords: Any) -> dict[str, float] | None:
+        """
+        Check if coordinates are valid numbers inside Poland.
+        :param coords: dict with 'lat' and 'lon'
+        :return: rounded coords dict or None
+        """
         if not isinstance(coords, dict):
             return None
         lat = self._num(coords.get("lat"), float)
@@ -169,14 +186,30 @@ class DataNormalizer:
         return None
 
     def _index_label(self, label: Any) -> str:
+        """
+        Normalize air quality index name.
+        :param label: raw index text
+        :return: standard index name or 'Brak indeksu'
+        """
         return self._INDEX_LOOKUP.get(self._text(label).casefold(), "Brak indeksu")
 
     @staticmethod
     def _text(val: Any) -> str:
+        """
+        Clean text and remove extra spaces.
+        :param val: value to convert to text
+        :return: clean string
+        """
         return re.sub(r"\s+", " ", str(val).strip()) if val is not None else ""
 
     @staticmethod
     def _num(val: Any, cast: type[int] | type[float]) -> Any:
+        """
+        Convert a value to int or float safely.
+        :param val: raw number value
+        :param cast: int or float type
+        :return: number or None if invalid
+        """
         if val is None or isinstance(val, bool):
             return None
         try:
@@ -187,6 +220,11 @@ class DataNormalizer:
 
     @classmethod
     def _parse_dt(cls, val: Any) -> datetime | None:
+        """
+        Parse date string and set Warsaw time zone.
+        :param val: date and time as string
+        :return: datetime object in Europe/Warsaw or None
+        """
         if not isinstance(val, str) or len(val.strip()) < 16:
             return None
         try:

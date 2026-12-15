@@ -1,17 +1,18 @@
 from pathlib import Path
 import pandas as pd
 
+from config import DATA_DIR, TARGET_POLLUTANTS
 from analytics.csv_creator import CsvBuilder
 from analytics.aq_plotter import AirQualityPlotter
 
-DEFAULT_DATA_DIR = Path(__file__).resolve().parent.parent / "data"
+DEFAULT_DATA_DIR = DATA_DIR
 
 
 class AirQualityAnalyzer:
     """
     Main class to analyze air quality data and create charts.
     """
-    POLLUTANTS = ["PM10", "PM2.5", "O3", "NO2", "SO2"]
+    POLLUTANTS = list(TARGET_POLLUTANTS)
 
     def __init__(self, path: str | Path = DEFAULT_DATA_DIR):
         """

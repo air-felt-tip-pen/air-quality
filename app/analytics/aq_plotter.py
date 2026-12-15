@@ -5,22 +5,16 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-DEFAULT_FIGURE_DIR = Path(__file__).resolve().parent.parent / "data" / "figure"
+from config import FIGURE_DIR, INDEX_COLORS
+
+DEFAULT_FIGURE_DIR = FIGURE_DIR
 
 
 class AirQualityPlotter:
     """
     Class for drawing and saving air quality charts.
     """
-    INDEX_COLORS = {
-        "Bardzo dobry": "#2ecc71",
-        "Dobry": "#82e0aa",
-        "Umiarkowany": "#f1c40f",
-        "Dostateczny": "#e67e22",
-        "Zły": "#e74c3c",
-        "Bardzo zły": "#8e44ad",
-        "Brak indeksu": "#95a5a6",
-    }
+    INDEX_COLORS = dict(INDEX_COLORS)
 
     def __init__(self, figure_path: str | Path = DEFAULT_FIGURE_DIR):
         """
