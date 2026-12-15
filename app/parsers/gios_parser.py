@@ -10,7 +10,7 @@ class GiosParser:
     Main parser class to get air quality data from GIOS API.
     """
 
-    def __init__(self, url: str = "", max_concurrent: int = 10):
+    def __init__(self, url: str = "", max_concurrent: int = 25):
         """
         :param url: base API link
         :param max_concurrent: max number of requests at the same time

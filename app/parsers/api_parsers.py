@@ -26,7 +26,7 @@ class BaseParser(ABC):
             self,
             session: aiohttp.ClientSession,
             endpoint: str,
-            timeout: int = 15,
+            timeout: int = 8,
             semaphore: asyncio.Semaphore | None = None
     ) -> dict | None:
         """
