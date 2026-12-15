@@ -2,7 +2,11 @@ from .api_parsers import SensorParser, StationsParser, IndexParser
 from .station_data import StationData
 from copy import deepcopy
 import asyncio
+import logging
+from time import perf_counter
 import aiohttp
+
+logger = logging.getLogger(__name__)
 
 
 class GiosParser:
@@ -20,6 +24,8 @@ class GiosParser:
         self._sensor_parser = SensorParser(url)
         self._index_parser = IndexParser(url)
         self._data: dict[str, list[StationData]] = {}
+        self.timings: dict[str, float] = {}
+        self.last_diagnostics: dict = {}
 
     async def _fetch_station_data(self, session: aiohttp.ClientSession, station: dict, semaphore: asyncio.Semaphore) -> StationData:
         """
@@ -44,7 +50,10 @@ class GiosParser:
         semaphore = asyncio.Semaphore(self.max_concurrent)
 
         async with aiohttp.ClientSession() as session:
+            t0 = perf_counter()
             all_stations = await self._station_parser.fetch(session, semaphore=semaphore)
+            stations_time = round(perf_counter() - t0, 2)
+            logger.info("Fetched %d stations in %.2fs", len(all_stations), stations_time)
 
             if wojewodztwo:
                 target = wojewodztwo.strip().casefold()
@@ -60,17 +69,63 @@ class GiosParser:
                     grouped[woj] = []
                 grouped[woj].append(st)
 
+            t0 = perf_counter()
             result: dict[str, list[StationData]] = {}
             for woj, stations_in_woj in grouped.items():
                 tasks = [self._fetch_station_data(session, st, semaphore=semaphore) for st in stations_in_woj]
                 result[woj] = list(await asyncio.gather(*tasks))
+            sensors_time = round(perf_counter() - t0, 2)
+            logger.info("Fetched sensors and indices for %d stations in %.2fs", len(all_stations), sensors_time)
+
+        self.timings = {
+            "stations_time": stations_time,
+            "sensors_time": sensors_time,
+        }
 
         if wojewodztwo is None:
             self._data = result
         else:
             self._data.update(result)
 
+        self._log_diagnostics(result)
         return self.get_data()
+
+    def _log_diagnostics(self, result: dict[str, list[StationData]]) -> dict:
+        """
+        Compute and log diagnostic statistics for the parsed station data.
+        """
+        all_stations = [st for stations in result.values() for st in stations]
+        total_stations = len(all_stations)
+        valid_index_count = sum(1 for st in all_stations if st.station_index != "Brak indeksu")
+        zero_sensors_count = sum(1 for st in all_stations if len(st.sensors) == 0)
+        missing_sensors_with_index = [
+            st.station_id
+            for st in all_stations
+            if st.station_index != "Brak indeksu" and len(st.sensors) == 0
+        ]
+
+        self.last_diagnostics = {
+            "total_stations": total_stations,
+            "valid_index_count": valid_index_count,
+            "zero_sensors_count": zero_sensors_count,
+            "missing_sensors_with_index": missing_sensors_with_index,
+        }
+
+        logger.info(
+            "Parsing diagnostics: total_stations=%d, valid_index=%d, zero_sensors=%d, active_index_without_sensors=%d",
+            total_stations,
+            valid_index_count,
+            zero_sensors_count,
+            len(missing_sensors_with_index),
+        )
+        if missing_sensors_with_index:
+            logger.warning(
+                "Stations with active overall_index but 0 sensors (%d): %s",
+                len(missing_sensors_with_index),
+                missing_sensors_with_index,
+            )
+
+        return self.last_diagnostics
 
     def fetch_voivodeship(self, wojewodztwo: str) -> list[StationData]:
         """

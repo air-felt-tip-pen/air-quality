@@ -1,12 +1,16 @@
 import json
+import logging
 from pathlib import Path
 from time import perf_counter
-from pprint import pprint
 
 from parsers.gios_parser import GiosParser
 from normalizers.data_normalizer import DataNormalizer
 from analytics.analyzer import AirQualityAnalyzer
 from bd_work.repository import AirQualityRepository
+from logging_config import setup_logging
+
+setup_logging()
+logger = logging.getLogger(__name__)
 
 BASE_DIR = Path(__file__).resolve().parent
 DATA_DIR = BASE_DIR / "data"
@@ -45,42 +49,50 @@ class BackEnd:
             "clean_time": 0.0,
             "json_time": 0.0,
             "analyze_time": 0.0,
+            "db_time": 0.0,
             "total_time": 0.0,
         }
         total_start = perf_counter()
         stations_count = 0
 
         try:
-            print("Start parsing...")
+            logger.info("Start parsing...")
             data = self._timed("parse_time", self.parser.fetch_all)
-            print(f"Parsing finished in {self.timings['parse_time']:.2f}s\n")
+            if self.parser.timings:
+                self.timings.update(self.parser.timings)
+            logger.info("Parsing finished in %.2fs", self.timings["parse_time"])
 
-            print("Start cleaning...")
+            logger.info("Start cleaning...")
             clean_data = self._timed("clean_time", self.normalizer.clean, data)
             stations_count = sum(len(stations) for stations in clean_data.values())
-            print(f"Cleaning finished in {self.timings['clean_time']:.2f}s\n")
+            logger.info("Cleaning finished in %.2fs", self.timings["clean_time"])
 
-            print("Start dumping to JSON...")
+            logger.info("Start dumping to JSON...")
             self._timed("json_time", self.save_json, clean_data)
-            print(f"Dumping finished in {self.timings['json_time']:.2f}s\n")
+            logger.info("Dumping finished in %.2fs", self.timings["json_time"])
 
-            print("Start analyzing...")
+            logger.info("Start analyzing...")
             summary_stats = self._timed("analyze_time", self.analyzer.analyze, clean_data)
-            print(f"Analyzing finished in {self.timings['analyze_time']:.2f}s\n")
+            logger.info("Analyzing finished in %.2fs", self.timings["analyze_time"])
 
             self.timings["total_time"] = round(perf_counter() - total_start, 4)
 
+            db_start = perf_counter()
             self.repository.save_run(
                 successful=True,
                 stations_count=stations_count,
                 timings=self.timings,
                 summary_data=summary_stats,
             )
+            self.timings["db_time"] = round(perf_counter() - db_start, 4)
+            self.timings["total_time"] = round(perf_counter() - total_start, 4)
+            logger.info("Database save finished in %.2fs", self.timings["db_time"])
 
-            print("Timings summary:")
-            pprint(self.timings)
-            print("\nSummary stats saved to DB:")
-            pprint(summary_stats)
+            logger.info("Timings summary:", self.timings)
+            if summary_stats:
+                logger.info("Summary stats saved to DB:", summary_stats)
+            else:
+                logger.info("Summary stats saved to DB: empty")
 
             return {
                 "successful": True,
@@ -90,6 +102,7 @@ class BackEnd:
             }
 
         except Exception as exc:
+            logger.exception("Pipeline failed: %s", exc)
             self.timings["total_time"] = round(perf_counter() - total_start, 4)
             self.repository.save_run(
                 successful=False,

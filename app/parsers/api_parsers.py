@@ -1,9 +1,12 @@
 from abc import ABC, abstractmethod
 import asyncio
+import logging
 import aiohttp
 from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 from contextlib import nullcontext
+
+logger = logging.getLogger(__name__)
 
 
 class BaseParser(ABC):
@@ -27,7 +30,8 @@ class BaseParser(ABC):
             session: aiohttp.ClientSession,
             endpoint: str,
             timeout: int = 8,
-            semaphore: asyncio.Semaphore | None = None
+            semaphore: asyncio.Semaphore | None = None,
+            context: str | None = None,
     ) -> dict | None:
         """
         Send a GET request to the API and return JSON.
@@ -35,16 +39,24 @@ class BaseParser(ABC):
         :param endpoint: API path
         :param timeout: max wait time in seconds
         :param semaphore: limit for parallel requests
+        :param context: optional human-readable label for warning logs
         :return: JSON dict or None if error
         """
         url = f"{self._URL}/{endpoint.lstrip('/')}"
+        label = context or endpoint
         limiter = semaphore if semaphore is not None else nullcontext()
         async with limiter:
             try:
                 async with session.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as response:
-                    response.raise_for_status()
+                    if response.status != 200:
+                        logger.warning("%s: HTTP %s", label, response.status)
+                        return None
                     return await response.json()
-            except (aiohttp.ClientError, asyncio.TimeoutError):
+            except asyncio.TimeoutError:
+                logger.warning("%s: TimeoutError after %ss", label, timeout)
+                return None
+            except (aiohttp.ClientError, ValueError) as exc:
+                logger.warning("%s: request error (%s)", label, exc)
                 return None
 
     @property
@@ -94,7 +106,12 @@ class StationsParser(BaseParser):
         page = 0
         size = 500
         while True:
-            data = await self._make_request(session, f"/station/findAll?page={page}&size={size}", semaphore=semaphore)
+            data = await self._make_request(
+                session,
+                f"/station/findAll?page={page}&size={size}",
+                semaphore=semaphore,
+                context=f"Stations page {page}",
+            )
             if not data:
                 if page == 0:
                     raise ConnectionError("Failed to fetch stations from GIOŚ API")
@@ -160,7 +177,12 @@ class SensorParser(BaseParser):
         :return: dict with sensor info and latest value
         """
         sensor_id = sensor_meta.get("Identyfikator stanowiska")
-        data = await self._make_request(session, f"/data/getData/{sensor_id}", semaphore=semaphore)
+        data = await self._make_request(
+            session,
+            f"/data/getData/{sensor_id}",
+            semaphore=semaphore,
+            context=f"Sensor {sensor_id}",
+        )
 
         latest = None
         if data:
@@ -190,8 +212,15 @@ class SensorParser(BaseParser):
         if station_id is None:
             raise ValueError("station_id is required")
 
-        data = await self._make_request(session, f"/station/sensors/{station_id}", semaphore=semaphore)
+        data = await self._make_request(
+            session,
+            f"/station/sensors/{station_id}",
+            semaphore=semaphore,
+            context=f"Station {station_id}",
+        )
         if not data:
+            if data is not None:
+                logger.warning("Station %s: empty sensors payload", station_id)
             return []
 
         sensors = data.get("Lista stanowisk pomiarowych dla podanej stacji", [])
@@ -236,7 +265,12 @@ class IndexParser(BaseParser):
         if station_id is None:
             raise ValueError("station_id is required")
 
-        data = await self._make_request(session, f"/aqindex/getIndex/{station_id}", semaphore=semaphore)
+        data = await self._make_request(
+            session,
+            f"/aqindex/getIndex/{station_id}",
+            semaphore=semaphore,
+            context=f"Station {station_id} index",
+        )
         if not isinstance(data, dict):
             return {"overall_index": "Brak indeksu", "calc_date": None, "pollutants": {}}
 

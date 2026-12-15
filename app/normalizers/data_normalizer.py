@@ -2,6 +2,7 @@ from datetime import datetime
 import math
 import re
 from typing import Any
+from zoneinfo import ZoneInfo
 
 
 class DataNormalizer:
@@ -18,6 +19,7 @@ class DataNormalizer:
         "Bardzo zły": 6,
     }
     _INDEX_LOOKUP = {k.casefold(): k for k in INDEX_RANK}
+    _WARSAW_TIMEZONE = ZoneInfo("Europe/Warsaw")
     _PL_LAT = (49.0, 55.0)
     _PL_LON = (14.0, 24.5)
 
@@ -119,7 +121,7 @@ class DataNormalizer:
             return {}
 
         clean: dict[str, dict] = {}
-        now = datetime.now()
+        now = datetime.now(self._WARSAW_TIMEZONE)
         items = sorted(
             raw_sensors.items(),
             key=lambda x: str((x[1] or {}).get("code") or (x[1] or {}).get("Kod") or ""),
@@ -183,11 +185,14 @@ class DataNormalizer:
         except (TypeError, ValueError):
             return None
 
-    @staticmethod
-    def _parse_dt(val: Any) -> datetime | None:
+    @classmethod
+    def _parse_dt(cls, val: Any) -> datetime | None:
         if not isinstance(val, str) or len(val.strip()) < 16:
             return None
         try:
-            return datetime.fromisoformat(val.strip())
+            dt = datetime.fromisoformat(val.strip())
+            if dt.tzinfo is None:
+                return dt.replace(tzinfo=cls._WARSAW_TIMEZONE)
+            return dt.astimezone(cls._WARSAW_TIMEZONE)
         except ValueError:
             return None
