@@ -1,4 +1,22 @@
+# Python
 .venv/
 __pycache__/
 *.pyc
+
+# IDE
+.idea/
+
+# Testing
+.pytest_cache/
+.coverage
+
+# Generated data & charts
 app/data/
+
+# SQLite (WAL mode)
+*.db
+*.db-wal
+*.db-shm
+
+# Environment variables
+.env
