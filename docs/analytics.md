@@ -17,16 +17,13 @@ app/analytics/
 
 ```
 
-У `README.md` згадано «6 графіків якості повітря», але в дереві того ж README наведено 7 PNG-файлів: до 6 графіків будує `AirQualityAnalyzer.analyze()`, а сьомий (`daily_index_trend.png`) викликається окремо в `BackEnd.run()`.
-
 ---
 
 ## 3. Взаємодія з іншим кодом (Data Flow & Вплив змін)
 
 ```mermaid
-flowchart LR
-    CFG["app/config.py<br/>DATA_DIR, FIGURE_DIR<br/>TARGET_POLLUTANTS<br/>INDEX_COLORS, WARSAW_TZ"]
-    NORM["DataNormalizer<br/>.clean()"]
+flowchart TD
+    CFG["app/config.py<br/>шляхи, коди, кольори"]
     APP["app/app.py<br/>BackEnd.run()"]
     REPO["app/bd_work/<br/>repository.py"]
 
@@ -36,28 +33,19 @@ flowchart LR
         PL["aq_plotter.py<br/>AirQualityPlotter"]
     end
 
-    OUT_CSV[("data.csv<br/>(UTF-8 BOM)")]
-    OUT_PNG[("figure/*.png<br/>pie, regions,<br/>daily_index_trend")]
-    LOG["Логи та return<br/>BackEnd.run()"]
+    OUT_CSV[("app/data/<br/>data.csv")]
+    OUT_PNG[("app/data/figure/<br/>*.png")]
+    RES["summary_stats<br/>+ self.data"]
 
-    CFG -->|"константи"| AZ
-    CFG -->|"константи"| CSV
-    CFG -->|"константи"| PL
-    NORM -->|"clean_data"| APP
+    CFG -->|"константи"| AN
     APP -->|"clean_data"| AZ
-    AZ -->|"clean_data"| CSV
+    AZ -->|"рядок/таблиця"| CSV
     CSV -->|"запис"| OUT_CSV
-    CSV -->|"DataFrame"| AZ
     AZ -->|"counts, stats"| PL
-    REPO -->|"ensure_warsaw_tz"| PL
-    REPO -->|"hourly_rows"| APP
-    APP -->|"hourly_rows"| PL
-    PL -->|"збереження"| OUT_PNG
-    AZ -->|"summary_stats"| APP
-    AZ -->|"self.data"| APP
-    APP -->|"метрики"| REPO
-    APP -->|"summary"| LOG
-
+    REPO -.->|"ensure_warsaw_tz"| PL
+    REPO -.->|"hourly_rows"| PL
+    PL -->|"рендер"| OUT_PNG
+    AZ -->|"результат"| RES
 ```
 
 ### Що приймає
@@ -80,7 +68,7 @@ flowchart LR
 * при порожньому `DataFrame` — `{}`;
 * інакше — `summary_stats` із 10 ключами:
 `best_voivodeship` (`str | None`), `best_voivodeship_pm10` (`float | None`), `worst_voivodeship` (`str | None`), `worst_voivodeship_pm10` (`float | None`), `best_powiat` (`str | None`), `best_powiat_pm10` (`float | None`), `worst_powiat` (`str | None`), `worst_powiat_pm10` (`float | None`), `avg_poland_pm10` (`float | None`), `avg_index_rank` (`float | None`).
-* **Важлива розбіжність:** у `README.md` та docstring `_build_summary_stats()` зазначено, що `summary_stats` готується для збереження в БД, але в актуальному `BackEnd.run()` цей словник **лише логується** через `pformat(summary_stats)` і повертається під ключем `"summary"` у результаті `run()`.
+* **Призначення `summary_stats`:** у поточному `BackEnd.run()` словник `summary_stats` **лише логується** через `pformat(summary_stats)` і повертається під ключем `"summary"` у результаті `run()` (у БД не записується).
 
 
 * **`AirQualityAnalyzer.data` (`pd.DataFrame`, спільний із `self.csv.data`):** напряму читається в `BackEnd.run()` — із колонок `data_hour`, `index_rank` та кодів із `TARGET_POLLUTANTS` там рахуються `timestamp_hour`, `avg_index` і `pollutant_avgs` для `repository.save_hourly(...)`.

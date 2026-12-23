@@ -23,8 +23,8 @@ app/normalizers/
 
 ```mermaid
 flowchart TD
-    CFG["app/config.py<br/>(константи й межі)"]
-    GP["GiosParser.fetch_all()<br/>dict[str,<br/>list[StationData]]"]
+    CFG["app/config.py<br/>константи, межі"]
+    GP["GiosParser<br/>.fetch_all()"]
     APP["app/app.py<br/>BackEnd.run()"]
 
     subgraph NORM["app/normalizers"]
@@ -33,22 +33,16 @@ flowchart TD
         SEN["_normalize_sensors()<br/>вік, типи, значення"]
     end
 
-    JSON[("app/data/data.json<br/>(int → str ключі)")]
+    JSON[("app/data/<br/>data.json")]
     AZ["AirQualityAnalyzer<br/>.analyze()"]
-    CSV["CsvBuilder<br/>_build_dataframe()"]
 
     CFG -->|"константи"| CLN
     GP -->|"StationData"| APP
-    APP -->|"clean(data)"| CLN
-    CLN -->|"raw station"| ST
-    ST -->|"raw sensors"| SEN
-    SEN -->|"dict[int,dict]"| ST
-    ST -->|"dict / None"| CLN
-    CLN -->|"clean_data"| APP
-    APP -->|"save_json()"| JSON
-    APP -->|"analyze()"| AZ
-    AZ -->|"to_csv()"| CSV
-
+    APP -->|"вхід"| CLN
+    CLN -->|"станція"| ST
+    ST -->|"датчики"| SEN
+    SEN -->|"очищено"| JSON
+    SEN -->|"clean_data"| AZ
 ```
 
 ### Що приймає
@@ -196,7 +190,6 @@ flowchart TD
 
 Мережевої логіки, таймаутів і ретраїв у цьому шарі немає (вони живуть у `app/parsers/api_parsers.py`). Натомість варто знати про такі нюанси реальної поведінки коду:
 
-* **Розбіжність із `README.md` щодо `is_stale`:** `README.md` стверджує, ніби `DataNormalizer` відсіює прапорець `is_stale`. Насправді ні `SensorParser`, ні `DataNormalizer` такого ключа не створюють і не читають — свіжість рахується «на льоту» за різницею `now - dt`.
 * **Старий індекс всередині `sensors`:** коли `index_is_fresh` стає `False`, скидаються лише поля станції (`overall_index` → `"Brak indeksu"`, `index_rank` → `None`). Вкладені `sensor["index"]` та `sensor["index_rank"]` зберігають значення, отримані з `StationData.to_dict()`.
 * **Порядок перевірки типу в `_normalize_sensors()`:** виклик `sorted(raw_sensors.items(), key=lambda x: str((x[1] or {}).get(...)))` спрацьовує *до* `if not isinstance(s, dict): continue` у циклі. Якщо замість `dict` потрапить truthy-не-словник (наприклад, рядок чи число), впаде `AttributeError`.
 * **Дедублікація `station_id` та колізія ключів регіонів у `clean()`:** множина `seen_ids` створюється окремо для кожного сирого ключа `raw_region`. Якщо на вхід прийдуть два ключі, що нормалізуються однаково (наприклад, `"lubelskie"` і `"LUBELSKIE"`), друга ітерація перезапише `result["LUBELSKIE"]` замість об'єднання списків, а однакова станція під різними регіонами не буде дедуплікована. Крім того, станція лишається в групі `result[region]` навіть якщо її власне поле `st["wojewodztwo"]` відрізняється від `raw_region`.

@@ -29,39 +29,36 @@ app/
 
 ```mermaid
 flowchart TD
-    CFG["app/config.py<br/>Шляхи, URL, TZ,<br/>ліміти, індекси"]
-    LOG["app/logging_config.py<br/>setup_logging()<br/>PrettyColorFormatter"]
-    ENTRY["__main__ /<br/>зовнішній виклик"]
-    APP["app/app.py<br/>BackEnd.run()"]
-    GP["GiosParser<br/>.fetch_all()"]
-    NORM["DataNormalizer<br/>.clean()"]
-    JSON[("app/data/<br/>data.json")]
-    AZ["AirQualityAnalyzer<br/>.analyze()"]
-    REPO["AirQualityRepository<br/>SQLite WAL"]
-    PLOT["AirQualityPlotter<br/>plot_daily_index_line()"]
-    OUT["dict результату<br/>+ консольні логи"]
+    subgraph CFG_GRP["Конфігурація та логування"]
+        ENTRY["__main__ /<br/>зовнішній виклик"]
+        LOG["logging_config.py<br/>setup_logging()"]
+        CFG["app/config.py<br/>константи, TZ"]
+    end
+
+    subgraph PIPE["Конвеєр даних"]
+        APP["app/app.py<br/>BackEnd.run()"]
+        GP["GiosParser<br/>.fetch_all()"]
+        NORM["DataNormalizer<br/>.clean()"]
+        AZ["AirQualityAnalyzer<br/>.analyze()"]
+    end
+
+    subgraph SAVE["Збереження та графіки"]
+        JSON[("app/data/<br/>data.json")]
+        REPO["AirQualityRepository<br/>SQLite WAL"]
+        PLOT["AirQualityPlotter<br/>daily_index_trend.png"]
+        OUT["dict результату<br/>+ консольні логи"]
+    end
 
     ENTRY -->|"старт"| LOG
     ENTRY -->|"запуск"| APP
-    CFG -->|"константи"| APP
-    CFG -.->|"API, ліміти"| GP
-    CFG -.->|"межі, вік"| NORM
-    CFG -.->|"шляхи, коди"| AZ
-    CFG -.->|"DB_URL, TZ"| REPO
+    CFG -->|"налаштування"| APP
     APP -->|"fetch"| GP
-    GP -->|"StationData"| APP
-    APP -->|"clean"| NORM
-    NORM -->|"clean_data"| APP
-    APP -->|"save_json"| JSON
-    APP -->|"analyze"| AZ
-    AZ -->|"summary, df"| APP
-    APP -->|"save_hourly"| REPO
-    APP -->|"daily update"| REPO
-    REPO -->|"hourly_rows"| APP
-    APP -->|"24h ряд"| PLOT
-    APP -->|"save_run"| REPO
-    APP -->|"повертає"| OUT
-
+    GP -->|"clean"| NORM
+    NORM -->|"save_json"| JSON
+    NORM -->|"analyze"| AZ
+    AZ -->|"запис метрик"| REPO
+    REPO -.->|"hourly_rows"| PLOT
+    AZ -->|"повертає"| OUT
 ```
 
 
@@ -360,9 +357,6 @@ flowchart TD
 
 
 * **ANSI-коди в `PrettyColorFormatter`:** перевірка `isatty()` відсутня, тому при перенаправленні stdout/stderr у файл у лог потраплять сирі escape-послідовності `\033[...m`. Також при прямому виклику `logger.info("Stats:", some_dict)` без `%` у форматі стандартні хендлери (без `PrettyColorFormatter`) мовчки проігнорують непорожній словник або впадуть із `TypeError` на порожньому `{}` чи `list`.
-
-
-* **Розбіжності з `README.md`:** у `README.md` вказано, що `BackEnd` записує в БД `clean_time`, `json_time`, `analyze_time` і підсумкову статистику (`summary_stats`) через `ParsingLog`/`AirQualitySummary`, та згадано «6 графіків». У поточному коді в `pipeline_runs` зберігаються лише `duration_sec`, `parse_sec`, `db_sec`, `charts_sec`, `summary_stats` лише логується, а генерується до **7** PNG-файлів.
 
 
 * **Обмеження способу запуску:** через пакетні імпорти (`from app.config import ...`) команда `python app/app.py` не працює — запускати потрібно з кореня репозиторію як модуль: `uv run python -m app.app`.
