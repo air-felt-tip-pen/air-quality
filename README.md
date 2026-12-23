@@ -1,24 +1,28 @@
 # Тема проекта створення сайта з якістю повітря в Польщі
-
+\
+Щоб все працювало введи
+```bash
+uv sync
+```
 
 ## Запуск проєкту
 
 ```bash
-python -m app.app
+uv run python -m app.app
 ```
 
 Запуск тестів:
 ```bash
-python -m pytest -q
+uv run pytest -q
 ```
 Інший спосіб запустити тести:
 ```bash
-python -m pytest -v
+uv run pytest -v
 ```
 
 Скільки % покрито тестами:
 ```bash
-python -m pytest --cov=app --cov-report=term-missing
+uv run pytest --cov=app --cov-report=term-missing
 ```
 
 Після завершення роботи будуть автоматично створені або оновлені:
@@ -41,85 +45,85 @@ python -m pytest --cov=app --cov-report=term-missing
 ### Структура проєкту
 
 ```text
-
-D:.
-|   .gitignore
-|   README.md
-|               
-+---app
-|   |   app.py
-|   |   config.py
-|   |   logging_config.py
-|   |   __init__.py
-|   |   
-|   +---analytics
-|   |   |   analyzer.py
-|   |   |   aq_plotter.py
-|   |   |   csv_creator.py
-|   |   |   __init__.py
-|   |           
-|   +---bd_work
-|   |   |   air_quality.db
-|   |   |   models.py
-|   |   |   repository.py
-|   |   |   __init__.py
-|   |           
-|   +---data
-|   |   |   data.csv
-|   |   |   data.json
-|   |   |   
-|   |   \---figure
-|   |           index_distribution.png
-|   |           regions_NO2.png
-|   |           regions_O3.png
-|   |           regions_PM10.png
-|   |           regions_PM2.5.png
-|   |           regions_SO2.png
-|   |           
-|   +---normalizers
-|   |   |   data_normalizer.py
-|   |   |   __init__.py
-|   |           
-|   +---parsers
-|   |   |   api_parsers.py
-|   |   |   gios_parser.py
-|   |   |   station_data.py
-|   |   |   __init__.py
-|   |   |   
-|   |   \---__pycache__
-|   |           api_parsers.cpython-314.pyc
-|   |           gios_parser.cpython-314.pyc
-|   |           station_data.cpython-314.pyc
-|   |           __init__.cpython-314.pyc
-|           
-+---docs
-|       wymagania.png
-|       
-\---tests
-    |   conftest.py
-    |   test_app.py
-    |   test_config.py
-    |   test_logging_config.py
-    |   __init__.py
-    |   
-    +---analytics
-    |   |   test_analyzer.py
-    |   |   test_aq_plotter.py
-    |   |   test_csv_creator.py
-    |   |   __init__.py
-    |           
-    +---bd_work
-    |   |   test_models.py
-    |   |   test_repository.py
-    |   |   __init__.py
-    |           
-    +---parsers
-    |   |   test_api_parsers.py
-    |   |   test_gios_parser.py
-    |   |   test_station_data.py
-    |   |   __init__.py
-
-PS: tree /f /a
+├── app
+│   ├── analytics
+│   │   ├── __init__.py
+│   │   ├── analyzer.py
+│   │   ├── aq_plotter.py
+│   │   └── csv_creator.py
+│   ├── bd_work
+│   │   ├── __init__.py
+│   │   ├── air_quality.db
+│   │   ├── models.py
+│   │   └── repository.py
+│   ├── data
+│   │   ├── figure
+│   │   │   ├── daily_index_trend.png
+│   │   │   ├── index_distribution.png
+│   │   │   ├── regions_NO2.png
+│   │   │   ├── regions_O3.png
+│   │   │   ├── regions_PM10.png
+│   │   │   ├── regions_PM2.5.png
+│   │   │   └── regions_SO2.png
+│   │   ├── data.csv
+│   │   └── data.json
+│   ├── normalizers
+│   │   ├── __init__.py
+│   │   └── data_normalizer.py
+│   ├── parsers
+│   │   ├── __init__.py
+│   │   ├── api_parsers.py
+│   │   ├── gios_parser.py
+│   │   └── station_data.py
+│   ├── __init__.py
+│   ├── app.py
+│   ├── config.py
+│   └── logging_config.py
+├── docs
+│   └── wymagania.png
+├── tests
+│   ├── analytics
+│   │   ├── __init__.py
+│   │   ├── test_analyzer.py
+│   │   ├── test_aq_plotter.py
+│   │   └── test_csv_creator.py
+│   ├── bd_work
+│   │   ├── __init__.py
+│   │   ├── test_models.py
+│   │   └── test_repository.py
+│   ├── parsers
+│   │   ├── __init__.py
+│   │   ├── test_api_parsers.py
+│   │   ├── test_gios_parser.py
+│   │   └── test_station_data.py
+│   ├── __init__.py
+│   ├── conftest.py
+│   ├── test_app.py
+│   ├── test_config.py
+│   └── test_logging_config.py
+├── .gitignore
+├── gio.md
+├── pyproject.toml
+├── README.md
+└── uv.lock
+```
+Щоб отримати структуру проекта:
+```bash
+$exclude = @('.venv', '.idea', '.pytest_cache', '__pycache__', '.git', '.coverage', 'node_modules')
+function Show-Tree($path = '.', $indent = '') {
+    $items = Get-ChildItem -LiteralPath $path -Force | Where-Object { $exclude -notcontains $_.Name } | Sort-Object { -not $_.PSIsContainer }, Name
+    for ($i = 0; $i -lt $items.Count; $i++) {
+        $item = $items[$i]
+        $isLast = ($i -eq $items.Count - 1)
+        $prefix = if ($isLast) { '└── ' } else { '├── ' }
+        $nextIndent = if ($isLast) { '    ' } else { '│   ' }
+        Write-Output "$indent$prefix$($item.Name)"
+        if ($item.PSIsContainer) {
+            Show-Tree $item.FullName "$indent$nextIndent"
+        }
+    }
+}
+Show-Tree
 ```
 
 ### Опис модулів та класів
