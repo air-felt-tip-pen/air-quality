@@ -2,7 +2,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, joinedload
 
-from bd_work.models import AirQualitySummary, DEFAULT_DB_URL, ParsingLog, get_engine, init_db
+from app.bd_work.models import AirQualitySummary, DEFAULT_DB_URL, ParsingLog, get_engine, init_db
 
 
 class AirQualityRepository:

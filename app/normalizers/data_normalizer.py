@@ -3,9 +3,10 @@ import math
 import re
 from typing import Any
 
-from config import (
+from app.config import (
     INDEX_MAP,
     MAX_DATA_AGE_HOURS,
+    MAX_INDEX_AGE_HOURS,
     POLAND_LAT_BOUNDS,
     POLAND_LON_BOUNDS,
     WARSAW_TZ,
@@ -30,6 +31,7 @@ class DataNormalizer:
         require_coords: bool = False,
         drop_empty_regions: bool = True,
         max_sensor_age_hours: int | None = MAX_DATA_AGE_HOURS,
+        max_index_age_hours: int | None = MAX_INDEX_AGE_HOURS,
     ):
         """
         :param drop_empty_stations: remove stations with no valid sensors AND 'Brak indeksu'
@@ -37,12 +39,14 @@ class DataNormalizer:
         :param require_coords: remove stations without valid Polish coordinates
         :param drop_empty_regions: remove voivodeships that have 0 stations after filtering
         :param max_sensor_age_hours: max age in hours for sensor readings (defaults to MAX_DATA_AGE_HOURS)
+        :param max_index_age_hours: max age in hours for overall index (defaults to MAX_INDEX_AGE_HOURS)
         """
         self.drop_empty_stations = drop_empty_stations
         self.require_sensors = require_sensors
         self.require_coords = require_coords
         self.drop_empty_regions = drop_empty_regions
         self.max_sensor_age_hours = max_sensor_age_hours
+        self.max_index_age_hours = max_index_age_hours
 
     def clean(self, data: dict[str, list[Any]]) -> dict[str, list[dict]]:
         """
@@ -100,12 +104,25 @@ class DataNormalizer:
             return None
 
         overall_index = self._index_label(raw.get("overall_index"))
-        has_index = overall_index != "Brak indeksu"
-        calc_dt = self._parse_dt(raw.get("index_calc_date")) if has_index else None
+        calc_dt = self._parse_dt(raw.get("index_calc_date"))
+        now = datetime.now(self._WARSAW_TIMEZONE)
+        index_age = (now - calc_dt).total_seconds() if calc_dt is not None else None
+        index_is_fresh = (
+            overall_index != "Brak indeksu"
+            and index_age is not None
+            and index_age >= 0
+            and (
+                self.max_index_age_hours is None
+                or index_age <= self.max_index_age_hours * 3600
+            )
+        )
+        if not index_is_fresh:
+            overall_index = "Brak indeksu"
+
         sensors = self._normalize_sensors(raw.get("sensors"))
 
         if (self.require_sensors and not sensors) or (
-            self.drop_empty_stations and not sensors and not has_index
+            self.drop_empty_stations and not sensors and not index_is_fresh
         ):
             return None
 
@@ -118,7 +135,8 @@ class DataNormalizer:
             "coords": coords,
             "overall_index": overall_index,
             "index_rank": self.INDEX_RANK.get(overall_index),
-            "index_calc_date": calc_dt.strftime("%Y-%m-%d %H:%M:%S") if calc_dt else None,
+            "index_calc_date": calc_dt.strftime("%Y-%m-%d %H:%M:%S") if calc_dt is not None else None,
+            "index_is_fresh": index_is_fresh,
             "sensors_count": len(sensors),
             "sensors": sensors,
         }
@@ -150,7 +168,10 @@ class DataNormalizer:
 
             if val is None or val < 0 or not code or not dt or sensor_id is None:
                 continue
-            if self.max_sensor_age_hours is not None and (now - dt).total_seconds() > self.max_sensor_age_hours * 3600:
+            age = (now - dt).total_seconds()
+            if age < 0:
+                continue
+            if self.max_sensor_age_hours is not None and age > self.max_sensor_age_hours * 3600:
                 continue
 
             idx = self._index_label(s.get("index"))

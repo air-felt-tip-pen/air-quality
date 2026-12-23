@@ -1,9 +1,9 @@
 from pathlib import Path
 import pandas as pd
 
-from config import DATA_DIR, TARGET_POLLUTANTS
-from analytics.csv_creator import CsvBuilder
-from analytics.aq_plotter import AirQualityPlotter
+from app.config import DATA_DIR, TARGET_POLLUTANTS
+from app.analytics.csv_creator import CsvBuilder
+from app.analytics.aq_plotter import AirQualityPlotter
 
 DEFAULT_DATA_DIR = DATA_DIR
 
@@ -26,20 +26,29 @@ class AirQualityAnalyzer:
         self.info: dict = {}
         self.summary_stats: dict = {}
 
-    def find_best_and_worst(self, group_col: str, code: str) -> dict[str, float | str]:
+    def find_best_and_worst(self, group_col: str | list[str], code: str) -> dict[str, float | str]:
         """
         Find regions with the lowest and highest average pollution.
-        :param group_col: column name to group by (like 'wojewodztwo' or 'powiat')
+        :param group_col: column name or list of column names to group by
         :param code: pollutant code (like 'PM10' or 'O3')
         :return: dict with best and worst region names and averages
         """
-        means = self.data.dropna(subset=[group_col, code]).groupby(group_col)[code].mean()
+        group_cols = [group_col] if isinstance(group_col, str) else group_col
+        data = self.data.dropna(subset=[*group_cols, code]).copy()
+        for col in group_cols:
+            data = data[data[col].astype(str).str.casefold() != "inne"]
+        means = data.groupby(group_cols)[code].mean()
         if means.empty:
             return {}
+
+        def _format_key(key) -> str:
+            parts = key if isinstance(key, tuple) else (key,)
+            return " — ".join(map(str, parts))
+
         return {
-            "best_name": means.idxmin(),
+            "best_name": _format_key(means.idxmin()),
             "best_avg": float(means.min()),
-            "worst_name": means.idxmax(),
+            "worst_name": _format_key(means.idxmax()),
             "worst_avg": float(means.max()),
         }
 
@@ -51,7 +60,7 @@ class AirQualityAnalyzer:
             return {}
 
         woj_pm10 = self.find_best_and_worst("wojewodztwo", "PM10")
-        powiat_pm10 = self.find_best_and_worst("powiat", "PM10")
+        powiat_pm10 = self.find_best_and_worst(["wojewodztwo", "powiat"], "PM10")
 
         pm10_series = self.data["PM10"].dropna() if "PM10" in self.data else pd.Series(dtype=float)
         rank_series = self.data["index_rank"].dropna() if "index_rank" in self.data else pd.Series(dtype=float)
@@ -92,7 +101,7 @@ class AirQualityAnalyzer:
                 continue
 
             woj = self.find_best_and_worst("wojewodztwo", code)
-            powiat = self.find_best_and_worst("powiat", code)
+            powiat = self.find_best_and_worst(["wojewodztwo", "powiat"], code)
 
             if woj and powiat:
                 self.plotter.plot_regions(woj, powiat, code, hour)

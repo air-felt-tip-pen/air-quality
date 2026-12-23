@@ -1,6 +1,6 @@
-from .api_parsers import SensorParser, StationsParser, IndexParser
-from .station_data import StationData
-from config import MAX_CONCURRENT_REQUESTS
+from app.parsers.api_parsers import SensorParser, StationsParser, IndexParser
+from app.parsers.station_data import StationData
+from app.config import MAX_CONCURRENT_REQUESTS
 from copy import deepcopy
 import asyncio
 import logging

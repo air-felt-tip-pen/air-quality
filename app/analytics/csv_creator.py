@@ -1,7 +1,7 @@
 from pathlib import Path
 import pandas as pd
 
-from config import DATA_DIR, TARGET_POLLUTANTS
+from app.config import DATA_DIR, TARGET_POLLUTANTS
 
 DEFAULT_DATA_DIR = DATA_DIR
 
@@ -25,9 +25,17 @@ class CsvBuilder:
         rows = []
         for stations in clean_data.values():
             for st in stations:
-                sensors = {s["code"]: s["value"] for s in st["sensors"].values()}
-                dates = [s["date"] for s in st["sensors"].values()]
-                data_hour = st["index_calc_date"] or (max(dates) if dates else None)
+                latest_sensors: dict[str, dict] = {}
+                for sensor in st["sensors"].values():
+                    code = sensor["code"]
+                    previous = latest_sensors.get(code)
+                    if previous is None or (sensor.get("date") or "") > (previous.get("date") or ""):
+                        latest_sensors[code] = sensor
+                sensors = {code: s["value"] for code, s in latest_sensors.items()}
+                dates = [s["date"] for s in st["sensors"].values() if s.get("date")]
+                if st.get("index_is_fresh") and st.get("index_calc_date"):
+                    dates.append(st["index_calc_date"])
+                data_hour = max(dates) if dates else None
 
                 row = {
                     "wojewodztwo": st["wojewodztwo"],
@@ -62,4 +70,10 @@ class CsvBuilder:
         """
         self._build_dataframe(clean_data)
         self.path.mkdir(parents=True, exist_ok=True)
-        self.data.to_csv(self.path / "data.csv", index=False, encoding="utf-8-sig")
+        tmp_file = self.path / ".data.tmp.csv"
+        try:
+            self.data.to_csv(tmp_file, index=False, encoding="utf-8-sig")
+            tmp_file.replace(self.path / "data.csv")
+        except Exception:
+            tmp_file.unlink(missing_ok=True)
+            raise

@@ -1,16 +1,16 @@
 import json
 import logging
 from pathlib import Path
+from pprint import pformat
 from time import perf_counter
 
-from config import DATA_DIR
-from parsers.gios_parser import GiosParser
-from normalizers.data_normalizer import DataNormalizer
-from analytics.analyzer import AirQualityAnalyzer
-from bd_work.repository import AirQualityRepository
-from logging_config import setup_logging
+from app.config import DATA_DIR
+from app.parsers.gios_parser import GiosParser
+from app.normalizers.data_normalizer import DataNormalizer
+from app.analytics.analyzer import AirQualityAnalyzer
+from app.bd_work.repository import AirQualityRepository
+from app.logging_config import setup_logging
 
-setup_logging()
 logger = logging.getLogger(__name__)
 
 
@@ -40,8 +40,14 @@ class BackEnd:
         :param data: dict with cleaned station data
         """
         self.data_dir.mkdir(parents=True, exist_ok=True)
-        with open(self.data_file, "w", encoding="utf-8") as outfile:
-            json.dump(data, outfile, indent=4, ensure_ascii=False)
+        tmp_file = self.data_file.with_name(f".{self.data_file.name}.tmp")
+        try:
+            with open(tmp_file, "w", encoding="utf-8") as outfile:
+                json.dump(data, outfile, indent=4, ensure_ascii=False)
+            tmp_file.replace(self.data_file)
+        except Exception:
+            tmp_file.unlink(missing_ok=True)
+            raise
 
     def _timed(self, stage: str, func, *args, **kwargs):
         """
@@ -104,9 +110,9 @@ class BackEnd:
             self.timings["total_time"] = round(perf_counter() - total_start, 4)
             logger.info("Database save finished in %.2fs", self.timings["db_time"])
 
-            logger.info("Timings summary:", self.timings)
+            logger.info("Timings summary:\n%s", pformat(self.timings))
             if summary_stats:
-                logger.info("Summary stats saved to DB:", summary_stats)
+                logger.info("Summary stats saved to DB:\n%s", pformat(summary_stats))
             else:
                 logger.info("Summary stats saved to DB: empty")
 
@@ -120,15 +126,19 @@ class BackEnd:
         except Exception as exc:
             logger.exception("Pipeline failed: %s", exc)
             self.timings["total_time"] = round(perf_counter() - total_start, 4)
-            self.repository.save_run(
-                successful=False,
-                stations_count=stations_count,
-                timings=self.timings,
-                error_message=str(exc),
-            )
+            try:
+                self.repository.save_run(
+                    successful=False,
+                    stations_count=stations_count,
+                    timings=self.timings,
+                    error_message=str(exc),
+                )
+            except Exception:
+                logger.exception("Failed to save error run to DB")
             raise
 
 
 if __name__ == "__main__":
+    setup_logging()
     app = BackEnd()
     app.run()

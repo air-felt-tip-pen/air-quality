@@ -5,7 +5,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from config import FIGURE_DIR, INDEX_COLORS
+from app.config import FIGURE_DIR, INDEX_COLORS
 
 DEFAULT_FIGURE_DIR = FIGURE_DIR
 

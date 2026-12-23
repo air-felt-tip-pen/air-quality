@@ -1,18 +1,47 @@
 from abc import ABC, abstractmethod
 import asyncio
 from contextlib import nullcontext
+from datetime import datetime, timezone
+from email.utils import parsedate_to_datetime
 import logging
+import random
 import aiohttp
 
-from config import (
+from app.config import (
     GIOS_BASE_URL,
+    MAX_REQUEST_RETRIES,
     REQUEST_TIMEOUT,
+    RETRY_BASE_DELAY,
+    RETRY_MAX_DELAY,
     SENSORS_PAGE_SIZE,
     STATIONS_PAGE_SIZE,
     TARGET_POLLUTANTS,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def get_retry_delay(retry_after: str | None, attempt: int) -> float:
+    """
+    Calculate retry delay from Retry-After header or exponential backoff with jitter.
+    """
+    if retry_after is not None:
+        raw = retry_after.strip()
+        if raw:
+            try:
+                delay = float(raw)
+                return min(max(0.0, delay), 30.0)
+            except ValueError:
+                try:
+                    dt = parsedate_to_datetime(raw)
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    delay = (dt - datetime.now(timezone.utc)).total_seconds()
+                    return min(max(0.0, delay), 30.0)
+                except (TypeError, ValueError, OverflowError):
+                    pass
+
+    return min(RETRY_BASE_DELAY * (2 ** attempt), RETRY_MAX_DELAY) + random.uniform(0.0, 0.25)
 
 
 class BaseParser(ABC):
@@ -51,22 +80,42 @@ class BaseParser(ABC):
         url = f"{self._URL}/{endpoint.lstrip('/')}"
         label = context or endpoint
         limiter = semaphore if semaphore is not None else nullcontext()
-        async with limiter:
-            try:
-                async with session.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as response:
-                    if response.status == 400:
-                        logger.debug("%s: HTTP 400", label)
-                        return None
-                    if response.status != 200:
-                        logger.warning("%s: HTTP %s", label, response.status)
-                        return None
-                    return await response.json()
-            except asyncio.TimeoutError:
-                logger.warning("%s: TimeoutError after %ss", label, timeout)
-                return None
-            except (aiohttp.ClientError, ValueError) as exc:
-                logger.warning("%s: request error (%s)", label, exc)
-                return None
+
+        for attempt in range(MAX_REQUEST_RETRIES + 1):
+            retry_after: str | None = None
+            should_retry = False
+
+            async with limiter:
+                try:
+                    async with session.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as response:
+                        if response.status == 200:
+                            return await response.json()
+                        if response.status == 400:
+                            logger.debug("%s: HTTP 400", label)
+                            return None
+                        if response.status == 429 or 500 <= response.status < 600:
+                            retry_after = response.headers.get("Retry-After")
+                            logger.warning("%s: HTTP %s (attempt %d/%d)", label, response.status, attempt + 1, MAX_REQUEST_RETRIES + 1)
+                            should_retry = True
+                        else:
+                            logger.warning("%s: HTTP %s", label, response.status)
+                            return None
+                except asyncio.TimeoutError:
+                    logger.warning("%s: TimeoutError after %ss (attempt %d/%d)", label, timeout, attempt + 1, MAX_REQUEST_RETRIES + 1)
+                    should_retry = True
+                except (aiohttp.ClientError, ValueError) as exc:
+                    logger.warning("%s: request error (%s) (attempt %d/%d)", label, exc, attempt + 1, MAX_REQUEST_RETRIES + 1)
+                    should_retry = True
+
+            if should_retry:
+                if attempt == MAX_REQUEST_RETRIES:
+                    logger.error("%s: failed after %d attempts", label, MAX_REQUEST_RETRIES + 1)
+                    return None
+                delay = get_retry_delay(retry_after, attempt)
+                logger.info("%s: retrying in %.2fs", label, delay)
+                await asyncio.sleep(delay)
+
+        return None
 
     @property
     def url(self) -> str:
@@ -120,12 +169,17 @@ class StationsParser(BaseParser):
                 semaphore=semaphore,
                 context=f"Stations page {page}",
             )
-            if not data:
-                if page == 0:
-                    raise ConnectionError("Failed to fetch stations from GIOŚ API")
-                break
+            if data is None:
+                raise ConnectionError(f"Failed to fetch stations page {page}")
 
-            raw_stations = data.get("Lista stacji pomiarowych") or []
+            key = "Lista stacji pomiarowych"
+            if key not in data:
+                raise ValueError(f"Missing '{key}' in API response, page {page}")
+
+            raw_stations = data[key]
+            if not isinstance(raw_stations, list):
+                raise TypeError(f"Invalid stations payload on page {page}")
+
             if not raw_stations:
                 break
 
@@ -152,7 +206,7 @@ class StationsParser(BaseParser):
                     "city_id": item.get("Identyfikator miasta"),
                     "station_id": station_id,
                     "station_name": item.get("Nazwa stacji"),
-                    "powiat": item.get("Powiat") or "Inne",
+                    "powiat": item.get("Powiat") or None,
                     "wojewodztwo": item.get("Województwo") or "INNE",
                     "coords": self._parse_coords(item.get("WGS84 φ N"), item.get("WGS84 λ E")),
                 }

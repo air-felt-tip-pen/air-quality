@@ -4,7 +4,7 @@ from typing import Optional
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, create_engine, func
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from config import DB_PATH, DB_URL
+from app.config import DB_PATH, DB_URL
 
 DEFAULT_DB_PATH = DB_PATH
 DEFAULT_DB_URL = DB_URL
