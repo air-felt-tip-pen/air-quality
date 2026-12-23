@@ -1,13 +1,17 @@
 from datetime import date, datetime
+import logging
 from typing import Optional
 
-from sqlalchemy import Date, DateTime, Float, Integer, String, Text, create_engine, inspect, text
+from sqlalchemy import Date, DateTime, Float, Integer, String, Text, create_engine, event, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.config import DB_PATH, DB_URL
 
 DEFAULT_DB_PATH = DB_PATH
 DEFAULT_DB_URL = DB_URL
+LEGACY_TABLES = {"parsing_logs", "air_quality_summaries"}
+
+logger = logging.getLogger(__name__)
 
 
 class Base(DeclarativeBase):
@@ -97,34 +101,47 @@ def get_engine(db_url: str = DEFAULT_DB_URL):
     :param db_url: link to the database
     :return: SQLAlchemy engine object
     """
-    return create_engine(db_url)
+    is_sqlite = db_url.startswith("sqlite")
+    kwargs = {"connect_args": {"timeout": 15}} if is_sqlite else {}
+    engine = create_engine(db_url, **kwargs)
+
+    if is_sqlite:
+        @event.listens_for(engine, "connect")
+        def _set_sqlite_pragma(dbapi_connection, _connection_record):
+            cursor = dbapi_connection.cursor()
+            try:
+                cursor.execute("PRAGMA journal_mode=WAL;")
+            finally:
+                cursor.close()
+
+    return engine
 
 
 def init_db(engine=None) -> None:
     """
-    Create database tables, recreating them if an older schema is detected.
+    Create database tables, dropping only known legacy tables and warning on missing columns.
     :param engine: SQLAlchemy engine object (optional)
     """
     target_engine = engine or get_engine()
-    expected = set(Base.metadata.tables.keys())
     inspector = inspect(target_engine)
     existing = {name for name in inspector.get_table_names() if not name.startswith("sqlite_")}
 
-    needs_recreate = False
-    if existing:
-        if existing != expected:
-            needs_recreate = True
-        else:
-            for table_name, table_obj in Base.metadata.tables.items():
-                existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
-                expected_cols = {col.name for col in table_obj.columns}
-                if existing_cols != expected_cols:
-                    needs_recreate = True
-                    break
-
-    if needs_recreate:
+    legacy_to_drop = existing & LEGACY_TABLES
+    if legacy_to_drop:
         with target_engine.begin() as conn:
-            for table in existing:
+            for table in legacy_to_drop:
                 conn.execute(text(f'DROP TABLE IF EXISTS "{table}"'))
 
     Base.metadata.create_all(target_engine)
+
+    refreshed_inspector = inspect(target_engine)
+    for table_name, table_obj in Base.metadata.tables.items():
+        existing_cols = {col["name"] for col in refreshed_inspector.get_columns(table_name)}
+        expected_cols = {col.name for col in table_obj.columns}
+        missing_cols = sorted(expected_cols - existing_cols)
+        if missing_cols:
+            logger.warning(
+                "Table '%s' is missing columns %s; apply a database migration manually.",
+                table_name,
+                missing_cols,
+            )
