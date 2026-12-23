@@ -7,6 +7,20 @@
 python -m app.app
 ```
 
+Запуск тестів:
+```bash
+python -m pytest -q
+```
+Інший спосіб запустити тести:
+```bash
+python -m pytest -v
+```
+
+Скільки % покрито тестами:
+```bash
+python -m pytest --cov=app --cov-report=term-missing
+```
+
 Після завершення роботи будуть автоматично створені або оновлені:
 - `app/data/data.json` — очищені дані по всіх активних станціях;
 - `app/data/data.csv` — таблиця вимірювань для аналізу;
@@ -27,25 +41,28 @@ python -m app.app
 ### Структура проєкту
 
 ```text
+
 D:.
 |   .gitignore
 |   README.md
 |               
 +---app
 |   |   app.py
+|   |   config.py
+|   |   logging_config.py
 |   |   __init__.py
 |   |   
 |   +---analytics
 |   |   |   analyzer.py
 |   |   |   aq_plotter.py
 |   |   |   csv_creator.py
-|   |   |   __init__.py  
+|   |   |   __init__.py
 |   |           
 |   +---bd_work
 |   |   |   air_quality.db
 |   |   |   models.py
 |   |   |   repository.py
-|   |   |   __init__.py  
+|   |   |   __init__.py
 |   |           
 |   +---data
 |   |   |   data.csv
@@ -61,17 +78,46 @@ D:.
 |   |           
 |   +---normalizers
 |   |   |   data_normalizer.py
-|   |   |   __init__.py   
+|   |   |   __init__.py
 |   |           
-|   \---parsers
-|       |   api_parsers.py
-|       |   gios_parser.py
-|       |   station_data.py
-|       |   __init__.py
-|        
-|               
+|   +---parsers
+|   |   |   api_parsers.py
+|   |   |   gios_parser.py
+|   |   |   station_data.py
+|   |   |   __init__.py
+|   |   |   
+|   |   \---__pycache__
+|   |           api_parsers.cpython-314.pyc
+|   |           gios_parser.cpython-314.pyc
+|   |           station_data.cpython-314.pyc
+|   |           __init__.cpython-314.pyc
+|           
 +---docs
 |       wymagania.png
+|       
+\---tests
+    |   conftest.py
+    |   test_app.py
+    |   test_config.py
+    |   test_logging_config.py
+    |   __init__.py
+    |   
+    +---analytics
+    |   |   test_analyzer.py
+    |   |   test_aq_plotter.py
+    |   |   test_csv_creator.py
+    |   |   __init__.py
+    |           
+    +---bd_work
+    |   |   test_models.py
+    |   |   test_repository.py
+    |   |   __init__.py
+    |           
+    +---parsers
+    |   |   test_api_parsers.py
+    |   |   test_gios_parser.py
+    |   |   test_station_data.py
+    |   |   __init__.py
 
 PS: tree /f /a
 ```
