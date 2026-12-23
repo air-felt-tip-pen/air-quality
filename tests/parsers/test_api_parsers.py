@@ -16,7 +16,9 @@ def test_make_request_retries_on_429_with_retry_after():
         make_mock_response(200, payload={"ok": True}),
     ]
 
-    with patch("app.parsers.api_parsers.asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+    with patch(
+        "app.parsers.api_parsers.asyncio.sleep", new_callable=AsyncMock
+    ) as mock_sleep:
         result = asyncio.run(parser._make_request(session, "/station/findAll"))
 
     assert result == {"ok": True}
@@ -29,7 +31,9 @@ def test_make_request_does_not_retry_on_400():
     session = MagicMock()
     session.get.side_effect = [make_mock_response(400)]
 
-    with patch("app.parsers.api_parsers.asyncio.sleep", new_callable=AsyncMock) as mock_sleep:
+    with patch(
+        "app.parsers.api_parsers.asyncio.sleep", new_callable=AsyncMock
+    ) as mock_sleep:
         result = asyncio.run(parser._make_request(session, "/station/findAll"))
 
     assert result is None
@@ -76,12 +80,22 @@ def test_stations_parser_sets_missing_powiat_to_none():
     assert stations[0]["wojewodztwo"] == "LUBELSKIE"
 
 
-def test_sensor_parser_picks_latest_non_null_and_skips_missing_sensor_id(fresh_timestamp, stale_timestamp):
+def test_sensor_parser_picks_latest_non_null_and_skips_missing_sensor_id(
+    fresh_timestamp, stale_timestamp
+):
     parser = SensorParser()
     sensors_payload = {
         "Lista stanowisk pomiarowych dla podanej stacji": [
-            {"Identyfikator stanowiska": 101, "Wskaźnik": "Pył PM10", "Wskaźnik - kod": "PM10"},
-            {"Identyfikator stanowiska": None, "Wskaźnik": "Pył PM10", "Wskaźnik - kod": "PM10"},
+            {
+                "Identyfikator stanowiska": 101,
+                "Wskaźnik": "Pył PM10",
+                "Wskaźnik - kod": "PM10",
+            },
+            {
+                "Identyfikator stanowiska": None,
+                "Wskaźnik": "Pył PM10",
+                "Wskaźnik - kod": "PM10",
+            },
             {"Identyfikator stanowiska": 102, "Wskaźnik": "CO", "Wskaźnik - kod": "CO"},
         ]
     }
@@ -105,7 +119,11 @@ def test_index_parser_handles_missing_data_and_both_key_spellings():
 
     parser._make_request = AsyncMock(return_value=None)
     missing = asyncio.run(parser.fetch(MagicMock(), station_id=1))
-    assert missing == {"overall_index": "Brak indeksu", "calc_date": None, "pollutants": {}}
+    assert missing == {
+        "overall_index": "Brak indeksu",
+        "calc_date": None,
+        "pollutants": {},
+    }
 
     payload = {
         "AqIndex": {

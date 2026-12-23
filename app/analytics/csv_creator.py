@@ -1,4 +1,5 @@
 from pathlib import Path
+
 import pandas as pd
 
 from app.config import DATA_DIR, TARGET_POLLUTANTS
@@ -10,6 +11,7 @@ class CsvBuilder:
     """
     Class for converting cleaned air quality data into a DataFrame and CSV file.
     """
+
     def __init__(self, path: str | Path = DEFAULT_DATA_DIR):
         """
         :param path: folder path for saving the CSV file
@@ -29,7 +31,9 @@ class CsvBuilder:
                 for sensor in st["sensors"].values():
                     code = sensor["code"]
                     previous = latest_sensors.get(code)
-                    if previous is None or (sensor.get("date") or "") > (previous.get("date") or ""):
+                    if previous is None or (sensor.get("date") or "") > (
+                        previous.get("date") or ""
+                    ):
                         latest_sensors[code] = sensor
                 sensors = {code: s["value"] for code, s in latest_sensors.items()}
                 dates = [s["date"] for s in st["sensors"].values() if s.get("date")]

@@ -164,7 +164,9 @@ class AirQualityRepository:
         with Session(self.engine) as session, session.begin():
             session.execute(stmt)
             session.execute(
-                delete(HourlyIndexHistory).where(HourlyIndexHistory.timestamp_hour < cutoff)
+                delete(HourlyIndexHistory).where(
+                    HourlyIndexHistory.timestamp_hour < cutoff
+                )
             )
 
     def update_daily_summary(self, target_date: date) -> None:
@@ -175,7 +177,8 @@ class AirQualityRepository:
         with Session(self.engine) as session, session.begin():
             all_rows = list(session.scalars(select(HourlyIndexHistory)).all())
             day_rows = [
-                row for row in all_rows
+                row
+                for row in all_rows
                 if ensure_warsaw_tz(row.timestamp_hour).date() == target_date
             ]
             if not day_rows:

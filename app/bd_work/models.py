@@ -1,8 +1,18 @@
-from datetime import date, datetime
 import logging
-from typing import Optional
+from datetime import date, datetime
 
-from sqlalchemy import Date, DateTime, Float, Integer, String, Text, create_engine, event, inspect, text
+from sqlalchemy import (
+    Date,
+    DateTime,
+    Float,
+    Integer,
+    String,
+    Text,
+    create_engine,
+    event,
+    inspect,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.config import DB_PATH, DB_URL
@@ -18,7 +28,6 @@ class Base(DeclarativeBase):
     """
     Base class for all database tables.
     """
-    pass
 
 
 class PipelineRun(Base):
@@ -29,7 +38,9 @@ class PipelineRun(Base):
     __tablename__ = "pipeline_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    started_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False
+    )
     duration_sec: Mapped[float] = mapped_column(Float, default=0.0)
     parse_sec: Mapped[float] = mapped_column(Float, default=0.0)
     db_sec: Mapped[float] = mapped_column(Float, default=0.0)
@@ -37,7 +48,7 @@ class PipelineRun(Base):
     stations_total: Mapped[int] = mapped_column(Integer, default=0)
     sensors_loaded: Mapped[int] = mapped_column(Integer, default=0)
     status: Mapped[str] = mapped_column(String(10), nullable=False)
-    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    error_message: Mapped[str | None] = mapped_column(Text, nullable=True)
 
     def __repr__(self) -> str:
         return (
@@ -53,14 +64,16 @@ class HourlyIndexHistory(Base):
 
     __tablename__ = "hourly_index_history"
 
-    timestamp_hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
-    avg_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    timestamp_hour: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), primary_key=True
+    )
+    avg_index: Mapped[float | None] = mapped_column(Float, nullable=True)
     stations_count: Mapped[int] = mapped_column(Integer, default=0)
-    pm10_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    pm25_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    o3_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    no2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    so2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pm10_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pm25_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    o3_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    no2_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    so2_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
 
     def __repr__(self) -> str:
         return (
@@ -77,15 +90,15 @@ class DailySummary(Base):
     __tablename__ = "daily_summaries"
 
     date: Mapped[date] = mapped_column(Date, primary_key=True)
-    avg_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    min_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    max_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    pm10_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    pm25_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    o3_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    no2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    so2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    dominant_pollutant: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    avg_index: Mapped[float | None] = mapped_column(Float, nullable=True)
+    min_index: Mapped[float | None] = mapped_column(Float, nullable=True)
+    max_index: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pm10_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    pm25_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    o3_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    no2_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    so2_avg: Mapped[float | None] = mapped_column(Float, nullable=True)
+    dominant_pollutant: Mapped[str | None] = mapped_column(String(20), nullable=True)
     samples_count: Mapped[int] = mapped_column(Integer, default=0)
 
     def __repr__(self) -> str:
@@ -106,6 +119,7 @@ def get_engine(db_url: str = DEFAULT_DB_URL):
     engine = create_engine(db_url, **kwargs)
 
     if is_sqlite:
+
         @event.listens_for(engine, "connect")
         def _set_sqlite_pragma(dbapi_connection, _connection_record):
             cursor = dbapi_connection.cursor()
@@ -124,7 +138,9 @@ def init_db(engine=None) -> None:
     """
     target_engine = engine or get_engine()
     inspector = inspect(target_engine)
-    existing = {name for name in inspector.get_table_names() if not name.startswith("sqlite_")}
+    existing = {
+        name for name in inspector.get_table_names() if not name.startswith("sqlite_")
+    }
 
     legacy_to_drop = existing & LEGACY_TABLES
     if legacy_to_drop:
@@ -136,7 +152,9 @@ def init_db(engine=None) -> None:
 
     refreshed_inspector = inspect(target_engine)
     for table_name, table_obj in Base.metadata.tables.items():
-        existing_cols = {col["name"] for col in refreshed_inspector.get_columns(table_name)}
+        existing_cols = {
+            col["name"] for col in refreshed_inspector.get_columns(table_name)
+        }
         expected_cols = {col.name for col in table_obj.columns}
         missing_cols = sorted(expected_cols - existing_cols)
         if missing_cols:

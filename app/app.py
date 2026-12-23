@@ -1,16 +1,16 @@
-from datetime import datetime
 import json
 import logging
+from datetime import datetime
 from pathlib import Path
 from pprint import pformat
 from time import perf_counter
 
-from app.config import DATA_DIR, TARGET_POLLUTANTS, WARSAW_TZ
-from app.parsers.gios_parser import GiosParser
-from app.normalizers.data_normalizer import DataNormalizer
 from app.analytics.analyzer import AirQualityAnalyzer
 from app.bd_work.repository import AirQualityRepository
+from app.config import DATA_DIR, TARGET_POLLUTANTS, WARSAW_TZ
 from app.logging_config import setup_logging
+from app.normalizers.data_normalizer import DataNormalizer
+from app.parsers.gios_parser import GiosParser
 
 logger = logging.getLogger(__name__)
 
@@ -103,7 +103,9 @@ class BackEnd:
             logger.info("Dumping finished in %.2fs", self.timings["json_time"])
 
             logger.info("Start analyzing...")
-            summary_stats = self._timed("analyze_time", self.analyzer.analyze, clean_data)
+            summary_stats = self._timed(
+                "analyze_time", self.analyzer.analyze, clean_data
+            )
             logger.info("Analyzing finished in %.2fs", self.timings["analyze_time"])
 
             df = self.analyzer.data
@@ -112,7 +114,9 @@ class BackEnd:
                 valid_hours = df["data_hour"].dropna()
                 if not valid_hours.empty:
                     try:
-                        parsed_dt = datetime.fromisoformat(str(valid_hours.max()).strip())
+                        parsed_dt = datetime.fromisoformat(
+                            str(valid_hours.max()).strip()
+                        )
                         if parsed_dt.tzinfo is None:
                             timestamp_hour = parsed_dt.replace(tzinfo=WARSAW_TZ)
                         else:
@@ -131,7 +135,9 @@ class BackEnd:
             for code in TARGET_POLLUTANTS:
                 if not df.empty and code in df:
                     series = df[code].dropna()
-                    pollutant_avgs[code] = round(float(series.mean()), 2) if not series.empty else None
+                    pollutant_avgs[code] = (
+                        round(float(series.mean()), 2) if not series.empty else None
+                    )
                 else:
                     pollutant_avgs[code] = None
 
@@ -147,12 +153,16 @@ class BackEnd:
                 so2_avg=pollutant_avgs.get("SO2"),
             )
             self.repository.update_daily_summary(timestamp_hour.date())
-            logger.info("Daily summary updated in daily_summaries for %s", timestamp_hour.date())
+            logger.info(
+                "Daily summary updated in daily_summaries for %s", timestamp_hour.date()
+            )
             hourly_rows = self.repository.get_hourly_history(hours=24)
             self.timings["db_time"] = round(perf_counter() - db_start, 4)
 
             charts_start = perf_counter()
-            self.analyzer.plotter.plot_daily_index_line(hourly_rows, target_date=timestamp_hour.date())
+            self.analyzer.plotter.plot_daily_index_line(
+                hourly_rows, target_date=timestamp_hour.date()
+            )
             self.timings["charts_sec"] = round(perf_counter() - charts_start, 4)
 
             self.timings["total_time"] = round(perf_counter() - total_start, 4)
@@ -170,7 +180,10 @@ class BackEnd:
 
             logger.info("Timings summary:\n%s", pformat(self.timings))
             if summary_stats:
-                logger.info("Summary stats calculated (logged only):\n%s", pformat(summary_stats))
+                logger.info(
+                    "Summary stats calculated (logged only):\n%s",
+                    pformat(summary_stats),
+                )
             else:
                 logger.info("Summary stats calculated (logged only): empty")
 

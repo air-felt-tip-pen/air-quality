@@ -3,7 +3,9 @@ class StationData:
     Class for station data, its sensors, and air quality index.
     """
 
-    def __init__(self, station: dict, sensors: list[dict], aq_index: dict | None = None):
+    def __init__(
+        self, station: dict, sensors: list[dict], aq_index: dict | None = None
+    ):
         """
         :param station: dict with station info
         :param sensors: list of dicts with sensor info
@@ -18,9 +20,7 @@ class StationData:
 
         self._aq_index = aq_index or {}
         self.sensors: dict[int, dict] = {
-            s["sensor_id"]: s
-            for s in sensors
-            if s.get("sensor_id") is not None
+            s["sensor_id"]: s for s in sensors if s.get("sensor_id") is not None
         }
 
     @property

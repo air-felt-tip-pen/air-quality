@@ -1,6 +1,6 @@
-from datetime import datetime
 import math
 import re
+from datetime import datetime
 from typing import Any
 
 from app.config import (
@@ -100,7 +100,9 @@ class DataNormalizer:
 
         raw_coords = raw.get("coords")
         coords = self._normalize_coords(raw_coords)
-        if (raw_coords is not None and coords is None) or (self.require_coords and not coords):
+        if (raw_coords is not None and coords is None) or (
+            self.require_coords and not coords
+        ):
             return None
 
         overall_index = self._index_label(raw.get("overall_index"))
@@ -131,11 +133,14 @@ class DataNormalizer:
             "station_id": station_id,
             "station_name": name,
             "powiat": self._text(raw.get("powiat")) or None,
-            "wojewodztwo": self._text(raw.get("wojewodztwo")).upper() or fallback_region,
+            "wojewodztwo": self._text(raw.get("wojewodztwo")).upper()
+            or fallback_region,
             "coords": coords,
             "overall_index": overall_index,
             "index_rank": self.INDEX_RANK.get(overall_index),
-            "index_calc_date": calc_dt.strftime("%Y-%m-%d %H:%M:%S") if calc_dt is not None else None,
+            "index_calc_date": calc_dt.strftime("%Y-%m-%d %H:%M:%S")
+            if calc_dt is not None
+            else None,
             "index_is_fresh": index_is_fresh,
             "sensors_count": len(sensors),
             "sensors": sensors,
@@ -154,7 +159,9 @@ class DataNormalizer:
         now = datetime.now(self._WARSAW_TIMEZONE)
         items = sorted(
             raw_sensors.items(),
-            key=lambda x: str((x[1] or {}).get("code") or (x[1] or {}).get("Kod") or ""),
+            key=lambda x: str(
+                (x[1] or {}).get("code") or (x[1] or {}).get("Kod") or ""
+            ),
         )
 
         for raw_key, s in items:
@@ -171,7 +178,10 @@ class DataNormalizer:
             age = (now - dt).total_seconds()
             if age < 0:
                 continue
-            if self.max_sensor_age_hours is not None and age > self.max_sensor_age_hours * 3600:
+            if (
+                self.max_sensor_age_hours is not None
+                and age > self.max_sensor_age_hours * 3600
+            ):
                 continue
 
             idx = self._index_label(s.get("index"))
@@ -224,7 +234,7 @@ class DataNormalizer:
         return re.sub(r"\s+", " ", str(val).strip()) if val is not None else ""
 
     @staticmethod
-    def _num(val: Any, cast: type[int] | type[float]) -> Any:
+    def _num(val: Any, cast: type[int | float]) -> Any:
         """
         Convert a value to int or float safely.
         :param val: raw number value
@@ -236,7 +246,7 @@ class DataNormalizer:
         try:
             res = cast(val)
             return res if math.isfinite(res) else None
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
 
     @classmethod

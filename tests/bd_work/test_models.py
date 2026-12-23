@@ -49,7 +49,9 @@ def test_init_db_creates_three_tables_columns_and_pks(memory_engine):
         "no2_avg",
         "so2_avg",
     }.issubset(hourly_cols)
-    assert inspector.get_pk_constraint("hourly_index_history")["constrained_columns"] == ["timestamp_hour"]
+    assert inspector.get_pk_constraint("hourly_index_history")[
+        "constrained_columns"
+    ] == ["timestamp_hour"]
 
     daily_cols = {c["name"] for c in inspector.get_columns("daily_summaries")}
     assert {
@@ -65,17 +67,23 @@ def test_init_db_creates_three_tables_columns_and_pks(memory_engine):
         "dominant_pollutant",
         "samples_count",
     }.issubset(daily_cols)
-    assert inspector.get_pk_constraint("daily_summaries")["constrained_columns"] == ["date"]
+    assert inspector.get_pk_constraint("daily_summaries")["constrained_columns"] == [
+        "date"
+    ]
 
 
 def test_init_db_recreates_old_two_table_schema(memory_engine):
     with memory_engine.begin() as conn:
         conn.execute(text("CREATE TABLE parsing_logs (id INTEGER PRIMARY KEY)"))
-        conn.execute(text("CREATE TABLE air_quality_summaries (id INTEGER PRIMARY KEY)"))
+        conn.execute(
+            text("CREATE TABLE air_quality_summaries (id INTEGER PRIMARY KEY)")
+        )
 
     init_db(memory_engine)
     inspector = inspect(memory_engine)
-    tables = {name for name in inspector.get_table_names() if not name.startswith("sqlite_")}
+    tables = {
+        name for name in inspector.get_table_names() if not name.startswith("sqlite_")
+    }
     assert tables == {"pipeline_runs", "hourly_index_history", "daily_summaries"}
 
 
@@ -100,7 +108,9 @@ def test_init_db_preserves_existing_data_on_repeated_call(memory_engine):
 def test_init_db_preserves_foreign_tables_and_extra_columns(memory_engine):
     init_db(memory_engine)
     with memory_engine.begin() as conn:
-        conn.execute(text("CREATE TABLE flask_users (id INTEGER PRIMARY KEY, username TEXT)"))
+        conn.execute(
+            text("CREATE TABLE flask_users (id INTEGER PRIMARY KEY, username TEXT)")
+        )
         conn.execute(text("INSERT INTO flask_users (username) VALUES ('alice')"))
         conn.execute(text("ALTER TABLE daily_summaries ADD COLUMN extra_note TEXT"))
 

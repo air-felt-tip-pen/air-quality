@@ -1,11 +1,13 @@
-from app.parsers.api_parsers import SensorParser, StationsParser, IndexParser
-from app.parsers.station_data import StationData
-from app.config import MAX_CONCURRENT_REQUESTS
-from copy import deepcopy
 import asyncio
 import logging
+from copy import deepcopy
 from time import perf_counter
+
 import aiohttp
+
+from app.config import MAX_CONCURRENT_REQUESTS
+from app.parsers.api_parsers import IndexParser, SensorParser, StationsParser
+from app.parsers.station_data import StationData
 
 logger = logging.getLogger(__name__)
 
@@ -28,7 +30,12 @@ class GiosParser:
         self.timings: dict[str, float] = {}
         self.last_diagnostics: dict = {}
 
-    async def _fetch_station_data(self, session: aiohttp.ClientSession, station: dict, semaphore: asyncio.Semaphore) -> StationData:
+    async def _fetch_station_data(
+        self,
+        session: aiohttp.ClientSession,
+        station: dict,
+        semaphore: asyncio.Semaphore,
+    ) -> StationData:
         """
         Get sensors and index for one station.
         :param session: active web session
@@ -37,12 +44,18 @@ class GiosParser:
         :return: Data object for this station
         """
         sensors, aq_index = await asyncio.gather(
-            self._sensor_parser.fetch(session, station["station_id"], semaphore=semaphore),
-            self._index_parser.fetch(session, station["station_id"], semaphore=semaphore)
+            self._sensor_parser.fetch(
+                session, station["station_id"], semaphore=semaphore
+            ),
+            self._index_parser.fetch(
+                session, station["station_id"], semaphore=semaphore
+            ),
         )
         return StationData(station, sensors, aq_index)
 
-    async def _fetch_async(self, wojewodztwo: str | None = None) -> dict[str, list[StationData]]:
+    async def _fetch_async(
+        self, wojewodztwo: str | None = None
+    ) -> dict[str, list[StationData]]:
         """
         Download data for all stations or one region.
         :param wojewodztwo: region name to filter (optional)
@@ -52,15 +65,18 @@ class GiosParser:
 
         async with aiohttp.ClientSession() as session:
             t0 = perf_counter()
-            all_stations = await self._station_parser.fetch(session, semaphore=semaphore)
+            all_stations = await self._station_parser.fetch(
+                session, semaphore=semaphore
+            )
             stations_time = round(perf_counter() - t0, 2)
-            logger.info("Fetched %d stations in %.2fs", len(all_stations), stations_time)
+            logger.info(
+                "Fetched %d stations in %.2fs", len(all_stations), stations_time
+            )
 
             if wojewodztwo:
                 target = wojewodztwo.strip().casefold()
                 all_stations = [
-                    st for st in all_stations
-                    if st["wojewodztwo"].casefold() == target
+                    st for st in all_stations if st["wojewodztwo"].casefold() == target
                 ]
 
             grouped: dict[str, list[dict]] = {}
@@ -73,10 +89,17 @@ class GiosParser:
             t0 = perf_counter()
             result: dict[str, list[StationData]] = {}
             for woj, stations_in_woj in grouped.items():
-                tasks = [self._fetch_station_data(session, st, semaphore=semaphore) for st in stations_in_woj]
+                tasks = [
+                    self._fetch_station_data(session, st, semaphore=semaphore)
+                    for st in stations_in_woj
+                ]
                 result[woj] = list(await asyncio.gather(*tasks))
             sensors_time = round(perf_counter() - t0, 2)
-            logger.info("Fetched sensors and indices for %d stations in %.2fs", len(all_stations), sensors_time)
+            logger.info(
+                "Fetched sensors and indices for %d stations in %.2fs",
+                len(all_stations),
+                sensors_time,
+            )
 
         self.timings = {
             "stations_time": stations_time,
@@ -99,7 +122,9 @@ class GiosParser:
         """
         all_stations = [st for stations in result.values() for st in stations]
         total_stations = len(all_stations)
-        valid_index_count = sum(1 for st in all_stations if st.station_index != "Brak indeksu")
+        valid_index_count = sum(
+            1 for st in all_stations if st.station_index != "Brak indeksu"
+        )
         zero_sensors_count = sum(1 for st in all_stations if len(st.sensors) == 0)
         missing_sensors_with_index = [
             st.station_id

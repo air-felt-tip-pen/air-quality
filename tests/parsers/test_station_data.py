@@ -3,9 +3,21 @@ from app.parsers.station_data import StationData
 
 def test_station_data_properties_to_dict_and_str(sample_station_meta, stale_timestamp):
     sensors = [
-        {"sensor_id": 101, "code": "PM10", "name": "PM10", "value": 18.0, "date": stale_timestamp},
+        {
+            "sensor_id": 101,
+            "code": "PM10",
+            "name": "PM10",
+            "value": 18.0,
+            "date": stale_timestamp,
+        },
         {"sensor_id": 102, "code": "O3", "name": "O3", "value": None, "date": None},
-        {"sensor_id": None, "code": "NO2", "name": "NO2", "value": 5.0, "date": stale_timestamp},
+        {
+            "sensor_id": None,
+            "code": "NO2",
+            "name": "NO2",
+            "value": 5.0,
+            "date": stale_timestamp,
+        },
     ]
     aq_index = {
         "overall_index": "Dobry",

@@ -66,8 +66,18 @@ def test_build_summary_stats_computes_expected_fields(tmp_path):
     analyzer = AirQualityAnalyzer(tmp_path)
     analyzer.data = pd.DataFrame(
         [
-            {"wojewodztwo": "LUBELSKIE", "powiat": "lubelski", "PM10": 12.0, "index_rank": 1},
-            {"wojewodztwo": "MAZOWIECKIE", "powiat": "Warszawa", "PM10": 28.0, "index_rank": 3},
+            {
+                "wojewodztwo": "LUBELSKIE",
+                "powiat": "lubelski",
+                "PM10": 12.0,
+                "index_rank": 1,
+            },
+            {
+                "wojewodztwo": "MAZOWIECKIE",
+                "powiat": "Warszawa",
+                "PM10": 28.0,
+                "index_rank": 3,
+            },
         ]
     )
     summary = analyzer._build_summary_stats()

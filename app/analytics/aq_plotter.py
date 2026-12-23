@@ -1,8 +1,9 @@
 from datetime import date, datetime
 from pathlib import Path
-import pandas as pd
 
 import matplotlib
+import pandas as pd
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
@@ -16,6 +17,7 @@ class AirQualityPlotter:
     """
     Class for drawing and saving air quality charts.
     """
+
     INDEX_COLORS = dict(INDEX_COLORS)
 
     def __init__(self, figure_path: str | Path = DEFAULT_FIGURE_DIR):
@@ -49,8 +51,14 @@ class AirQualityPlotter:
         """
         fig, axes = plt.subplots(1, 2, figsize=(10, 4.5))
 
-        for ax, title, stats in [(axes[0], "Województwa", woj), (axes[1], "Powiaty", powiat)]:
-            labels = [f"Najlepsze:\n{stats['best_name']}", f"Najgorsze:\n{stats['worst_name']}"]
+        for ax, title, stats in [
+            (axes[0], "Województwa", woj),
+            (axes[1], "Powiaty", powiat),
+        ]:
+            labels = [
+                f"Najlepsze:\n{stats['best_name']}",
+                f"Najgorsze:\n{stats['worst_name']}",
+            ]
             values = [stats["best_avg"], stats["worst_avg"]]
 
             bars = ax.bar(labels, values, color=["#1ed66c", "#fa4e28"])
@@ -139,25 +147,47 @@ class AirQualityPlotter:
 
         fig, ax = plt.subplots(figsize=(11, 5.0))
         for low, high, label in spans:
-            ax.axhspan(low, high, color=self.INDEX_COLORS.get(label, "#bdc3c7"), alpha=0.15)
+            ax.axhspan(
+                low, high, color=self.INDEX_COLORS.get(label, "#bdc3c7"), alpha=0.15
+            )
 
         hours = list(range(24))
         ax.set_xlim(-0.5, 23.5)
         ax.set_xticks(hours)
-        ax.set_xticklabels([f"{h:02d}:00" for h in hours], rotation=45, ha="right", fontsize=8)
+        ax.set_xticklabels(
+            [f"{h:02d}:00" for h in hours], rotation=45, ha="right", fontsize=8
+        )
         ax.set_ylim(6.2, 0.8)
         ax.set_yticks([1, 2, 3, 4, 5, 6])
         ax.set_yticklabels(labels)
         ax.grid(axis="x", alpha=0.35)
         ax.set_xlabel("Godzina")
-        ax.set_title(f"Trend średniego indeksu jakości powietrza ({chart_date.isoformat()})")
+        ax.set_title(
+            f"Trend średniego indeksu jakości powietrza ({chart_date.isoformat()})"
+        )
 
         if day_points:
             x_vals = sorted(day_points.keys())
             y_vals = [day_points[h] for h in x_vals]
             if len(x_vals) == 1:
-                ax.plot(x_vals, y_vals, marker="o", markersize=8, linestyle="None", color="#2c3e50", zorder=4)
+                ax.plot(
+                    x_vals,
+                    y_vals,
+                    marker="o",
+                    markersize=8,
+                    linestyle="None",
+                    color="#2c3e50",
+                    zorder=4,
+                )
             else:
-                ax.plot(x_vals, y_vals, marker="o", markersize=6, linewidth=2, color="#2c3e50", zorder=4)
+                ax.plot(
+                    x_vals,
+                    y_vals,
+                    marker="o",
+                    markersize=6,
+                    linewidth=2,
+                    color="#2c3e50",
+                    zorder=4,
+                )
 
         self._save_figure(fig, filename)

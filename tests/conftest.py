@@ -86,7 +86,9 @@ def sample_clean_data(fresh_timestamp: str) -> dict:
     }
 
 
-def make_mock_response(status: int, payload: dict | None = None, headers: dict | None = None):
+def make_mock_response(
+    status: int, payload: dict | None = None, headers: dict | None = None
+):
     resp = MagicMock()
     resp.status = status
     resp.headers = headers or {}

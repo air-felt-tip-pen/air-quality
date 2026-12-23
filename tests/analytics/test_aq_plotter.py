@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from unittest.mock import patch
 
 import matplotlib
+
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import pandas as pd
@@ -13,7 +14,12 @@ from app.config import WARSAW_TZ
 
 def test_plot_regions_creates_non_empty_png(tmp_path):
     plotter = AirQualityPlotter(tmp_path)
-    woj = {"best_name": "LUBELSKIE", "best_avg": 10.0, "worst_name": "ŚLĄSKIE", "worst_avg": 45.0}
+    woj = {
+        "best_name": "LUBELSKIE",
+        "best_avg": 10.0,
+        "worst_name": "ŚLĄSKIE",
+        "worst_avg": 45.0,
+    }
     powiat = {
         "best_name": "LUBELSKIE — lubelski",
         "best_avg": 8.0,
@@ -71,9 +77,18 @@ def test_plot_daily_index_line_creates_inverted_png_with_24h_axis(tmp_path):
     plotter = AirQualityPlotter(tmp_path)
     day = date(2026, 12, 23)
     rows = [
-        SimpleNamespace(timestamp_hour=datetime(2026, 12, 23, 10, 0, tzinfo=WARSAW_TZ), avg_index=1.8),
-        SimpleNamespace(timestamp_hour=datetime(2026, 12, 23, 11, 0, tzinfo=WARSAW_TZ), avg_index=2.6),
-        SimpleNamespace(timestamp_hour=datetime(2026, 12, 23, 12, 0, tzinfo=WARSAW_TZ), avg_index=3.2),
+        SimpleNamespace(
+            timestamp_hour=datetime(2026, 12, 23, 10, 0, tzinfo=WARSAW_TZ),
+            avg_index=1.8,
+        ),
+        SimpleNamespace(
+            timestamp_hour=datetime(2026, 12, 23, 11, 0, tzinfo=WARSAW_TZ),
+            avg_index=2.6,
+        ),
+        SimpleNamespace(
+            timestamp_hour=datetime(2026, 12, 23, 12, 0, tzinfo=WARSAW_TZ),
+            avg_index=3.2,
+        ),
     ]
 
     captured = _capture_plot(plotter, tmp_path, rows, day)
@@ -94,7 +109,10 @@ def test_plot_daily_index_line_with_single_point(tmp_path):
     plotter = AirQualityPlotter(tmp_path)
     day = date(2026, 12, 23)
     rows = [
-        SimpleNamespace(timestamp_hour=datetime(2026, 12, 23, 14, 0, tzinfo=WARSAW_TZ), avg_index=2.0),
+        SimpleNamespace(
+            timestamp_hour=datetime(2026, 12, 23, 14, 0, tzinfo=WARSAW_TZ),
+            avg_index=2.0,
+        ),
     ]
 
     captured = _capture_plot(plotter, tmp_path, rows, day)

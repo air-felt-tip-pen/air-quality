@@ -1,10 +1,11 @@
-from abc import ABC, abstractmethod
 import asyncio
-from contextlib import nullcontext
-from datetime import datetime, timezone
-from email.utils import parsedate_to_datetime
 import logging
 import random
+from abc import ABC, abstractmethod
+from contextlib import nullcontext
+from datetime import UTC, datetime
+from email.utils import parsedate_to_datetime
+
 import aiohttp
 
 from app.config import (
@@ -35,13 +36,15 @@ def get_retry_delay(retry_after: str | None, attempt: int) -> float:
                 try:
                     dt = parsedate_to_datetime(raw)
                     if dt.tzinfo is None:
-                        dt = dt.replace(tzinfo=timezone.utc)
-                    delay = (dt - datetime.now(timezone.utc)).total_seconds()
+                        dt = dt.replace(tzinfo=UTC)
+                    delay = (dt - datetime.now(UTC)).total_seconds()
                     return min(max(0.0, delay), 30.0)
-                except (TypeError, ValueError, OverflowError):
+                except TypeError, ValueError, OverflowError:
                     pass
 
-    return min(RETRY_BASE_DELAY * (2 ** attempt), RETRY_MAX_DELAY) + random.uniform(0.0, 0.25)
+    return min(RETRY_BASE_DELAY * (2**attempt), RETRY_MAX_DELAY) + random.uniform(
+        0.0, 0.25
+    )
 
 
 class BaseParser(ABC):
@@ -87,7 +90,9 @@ class BaseParser(ABC):
 
             async with limiter:
                 try:
-                    async with session.get(url, timeout=aiohttp.ClientTimeout(total=timeout)) as response:
+                    async with session.get(
+                        url, timeout=aiohttp.ClientTimeout(total=timeout)
+                    ) as response:
                         if response.status == 200:
                             return await response.json()
                         if response.status == 400:
@@ -95,21 +100,41 @@ class BaseParser(ABC):
                             return None
                         if response.status == 429 or 500 <= response.status < 600:
                             retry_after = response.headers.get("Retry-After")
-                            logger.warning("%s: HTTP %s (attempt %d/%d)", label, response.status, attempt + 1, MAX_REQUEST_RETRIES + 1)
+                            logger.warning(
+                                "%s: HTTP %s (attempt %d/%d)",
+                                label,
+                                response.status,
+                                attempt + 1,
+                                MAX_REQUEST_RETRIES + 1,
+                            )
                             should_retry = True
                         else:
                             logger.warning("%s: HTTP %s", label, response.status)
                             return None
-                except asyncio.TimeoutError:
-                    logger.warning("%s: TimeoutError after %ss (attempt %d/%d)", label, timeout, attempt + 1, MAX_REQUEST_RETRIES + 1)
+                except TimeoutError:
+                    logger.warning(
+                        "%s: TimeoutError after %ss (attempt %d/%d)",
+                        label,
+                        timeout,
+                        attempt + 1,
+                        MAX_REQUEST_RETRIES + 1,
+                    )
                     should_retry = True
                 except (aiohttp.ClientError, ValueError) as exc:
-                    logger.warning("%s: request error (%s) (attempt %d/%d)", label, exc, attempt + 1, MAX_REQUEST_RETRIES + 1)
+                    logger.warning(
+                        "%s: request error (%s) (attempt %d/%d)",
+                        label,
+                        exc,
+                        attempt + 1,
+                        MAX_REQUEST_RETRIES + 1,
+                    )
                     should_retry = True
 
             if should_retry:
                 if attempt == MAX_REQUEST_RETRIES:
-                    logger.error("%s: failed after %d attempts", label, MAX_REQUEST_RETRIES + 1)
+                    logger.error(
+                        "%s: failed after %d attempts", label, MAX_REQUEST_RETRIES + 1
+                    )
                     return None
                 delay = get_retry_delay(retry_after, attempt)
                 logger.info("%s: retrying in %.2fs", label, delay)
@@ -129,7 +154,6 @@ class BaseParser(ABC):
         """
         Abstract method to download data from API.
         """
-        pass
 
 
 class StationsParser(BaseParser):
@@ -149,10 +173,16 @@ class StationsParser(BaseParser):
             return None
         try:
             return {"lat": float(lat_raw), "lon": float(lon_raw)}
-        except (ValueError, TypeError):
+        except ValueError, TypeError:
             return None
 
-    async def fetch(self, session: aiohttp.ClientSession, semaphore: asyncio.Semaphore | None = None, *args, **kwargs) -> list[dict]:
+    async def fetch(
+        self,
+        session: aiohttp.ClientSession,
+        semaphore: asyncio.Semaphore | None = None,
+        *args,
+        **kwargs,
+    ) -> list[dict]:
         """
         Download all stations from API page by page.
         :param session: active web session
@@ -208,7 +238,9 @@ class StationsParser(BaseParser):
                     "station_name": item.get("Nazwa stacji"),
                     "powiat": item.get("Powiat") or None,
                     "wojewodztwo": item.get("Województwo") or "INNE",
-                    "coords": self._parse_coords(item.get("WGS84 φ N"), item.get("WGS84 λ E")),
+                    "coords": self._parse_coords(
+                        item.get("WGS84 φ N"), item.get("WGS84 λ E")
+                    ),
                 }
             )
         return stations
@@ -219,7 +251,12 @@ class SensorParser(BaseParser):
     Parser for getting sensors and their values for a station.
     """
 
-    async def _fetch_single_sensor(self, session: aiohttp.ClientSession, sensor_meta: dict, semaphore: asyncio.Semaphore | None = None) -> dict:
+    async def _fetch_single_sensor(
+        self,
+        session: aiohttp.ClientSession,
+        sensor_meta: dict,
+        semaphore: asyncio.Semaphore | None = None,
+    ) -> dict:
         """
         Download the latest value for one sensor.
         :param session: active web session
@@ -249,7 +286,14 @@ class SensorParser(BaseParser):
             "date": latest.get("Data") if latest else None,
         }
 
-    async def fetch(self, session: aiohttp.ClientSession, station_id: str | int | None = None, semaphore: asyncio.Semaphore | None = None, *args, **kwargs) -> list[dict]:
+    async def fetch(
+        self,
+        session: aiohttp.ClientSession,
+        station_id: str | int | None = None,
+        semaphore: asyncio.Semaphore | None = None,
+        *args,
+        **kwargs,
+    ) -> list[dict]:
         """
         Download target sensors and their values for one station.
         :param session: active web session
@@ -306,7 +350,14 @@ class IndexParser(BaseParser):
                 return value
         return "Brak indeksu"
 
-    async def fetch(self, session: aiohttp.ClientSession, station_id: str | int | None = None, semaphore: asyncio.Semaphore | None = None, *args, **kwargs) -> dict:
+    async def fetch(
+        self,
+        session: aiohttp.ClientSession,
+        station_id: str | int | None = None,
+        semaphore: asyncio.Semaphore | None = None,
+        *args,
+        **kwargs,
+    ) -> dict:
         """
         Download air quality index for one station.
         :param session: active web session
@@ -324,7 +375,11 @@ class IndexParser(BaseParser):
             context=f"Station {station_id} index",
         )
         if not isinstance(data, dict):
-            return {"overall_index": "Brak indeksu", "calc_date": None, "pollutants": {}}
+            return {
+                "overall_index": "Brak indeksu",
+                "calc_date": None,
+                "pollutants": {},
+            }
 
         raw_index = data.get("AqIndex") or data
 

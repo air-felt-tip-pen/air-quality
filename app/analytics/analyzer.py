@@ -1,9 +1,10 @@
 from pathlib import Path
+
 import pandas as pd
 
-from app.config import DATA_DIR, TARGET_POLLUTANTS
-from app.analytics.csv_creator import CsvBuilder
 from app.analytics.aq_plotter import AirQualityPlotter
+from app.analytics.csv_creator import CsvBuilder
+from app.config import DATA_DIR, TARGET_POLLUTANTS
 
 DEFAULT_DATA_DIR = DATA_DIR
 
@@ -12,6 +13,7 @@ class AirQualityAnalyzer:
     """
     Main class to analyze air quality data and create charts.
     """
+
     POLLUTANTS = list(TARGET_POLLUTANTS)
 
     def __init__(self, path: str | Path = DEFAULT_DATA_DIR):
@@ -26,7 +28,9 @@ class AirQualityAnalyzer:
         self.info: dict = {}
         self.summary_stats: dict = {}
 
-    def find_best_and_worst(self, group_col: str | list[str], code: str) -> dict[str, float | str]:
+    def find_best_and_worst(
+        self, group_col: str | list[str], code: str
+    ) -> dict[str, float | str]:
         """
         Find regions with the lowest and highest average pollution.
         :param group_col: column name or list of column names to group by
@@ -62,20 +66,40 @@ class AirQualityAnalyzer:
         woj_pm10 = self.find_best_and_worst("wojewodztwo", "PM10")
         powiat_pm10 = self.find_best_and_worst(["wojewodztwo", "powiat"], "PM10")
 
-        pm10_series = self.data["PM10"].dropna() if "PM10" in self.data else pd.Series(dtype=float)
-        rank_series = self.data["index_rank"].dropna() if "index_rank" in self.data else pd.Series(dtype=float)
+        pm10_series = (
+            self.data["PM10"].dropna()
+            if "PM10" in self.data
+            else pd.Series(dtype=float)
+        )
+        rank_series = (
+            self.data["index_rank"].dropna()
+            if "index_rank" in self.data
+            else pd.Series(dtype=float)
+        )
 
         return {
             "best_voivodeship": woj_pm10.get("best_name"),
-            "best_voivodeship_pm10": round(woj_pm10["best_avg"], 2) if "best_avg" in woj_pm10 else None,
+            "best_voivodeship_pm10": round(woj_pm10["best_avg"], 2)
+            if "best_avg" in woj_pm10
+            else None,
             "worst_voivodeship": woj_pm10.get("worst_name"),
-            "worst_voivodeship_pm10": round(woj_pm10["worst_avg"], 2) if "worst_avg" in woj_pm10 else None,
+            "worst_voivodeship_pm10": round(woj_pm10["worst_avg"], 2)
+            if "worst_avg" in woj_pm10
+            else None,
             "best_powiat": powiat_pm10.get("best_name"),
-            "best_powiat_pm10": round(powiat_pm10["best_avg"], 2) if "best_avg" in powiat_pm10 else None,
+            "best_powiat_pm10": round(powiat_pm10["best_avg"], 2)
+            if "best_avg" in powiat_pm10
+            else None,
             "worst_powiat": powiat_pm10.get("worst_name"),
-            "worst_powiat_pm10": round(powiat_pm10["worst_avg"], 2) if "worst_avg" in powiat_pm10 else None,
-            "avg_poland_pm10": round(float(pm10_series.mean()), 2) if not pm10_series.empty else None,
-            "avg_index_rank": round(float(rank_series.mean()), 2) if not rank_series.empty else None,
+            "worst_powiat_pm10": round(powiat_pm10["worst_avg"], 2)
+            if "worst_avg" in powiat_pm10
+            else None,
+            "avg_poland_pm10": round(float(pm10_series.mean()), 2)
+            if not pm10_series.empty
+            else None,
+            "avg_index_rank": round(float(rank_series.mean()), 2)
+            if not rank_series.empty
+            else None,
         }
 
     def analyze(self, clean_data: dict) -> dict:

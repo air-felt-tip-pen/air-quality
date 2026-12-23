@@ -34,8 +34,18 @@ def test_backend_run_success_with_mocked_dependencies(tmp_path, sample_clean_dat
         backend.analyzer.analyze = MagicMock(return_value=summary)
         backend.analyzer.data = pd.DataFrame(
             [
-                {"data_hour": "2026-12-23 12:00:00", "index_rank": 2, "PM10": 15.0, "PM2.5": 9.0},
-                {"data_hour": "2026-12-23 12:00:00", "index_rank": 3, "PM10": 35.0, "PM2.5": 11.0},
+                {
+                    "data_hour": "2026-12-23 12:00:00",
+                    "index_rank": 2,
+                    "PM10": 15.0,
+                    "PM2.5": 9.0,
+                },
+                {
+                    "data_hour": "2026-12-23 12:00:00",
+                    "index_rank": 3,
+                    "PM10": 35.0,
+                    "PM2.5": 11.0,
+                },
             ]
         )
         backend.analyzer.plotter.plot_daily_index_line = MagicMock()

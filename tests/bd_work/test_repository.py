@@ -1,9 +1,13 @@
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from app.bd_work.models import get_engine
-from app.bd_work.repository import AirQualityRepository, compute_dominant_pollutant, ensure_warsaw_tz
+from app.bd_work.repository import (
+    AirQualityRepository,
+    compute_dominant_pollutant,
+    ensure_warsaw_tz,
+)
 from app.config import WARSAW_TZ
 
 
@@ -22,8 +26,7 @@ def test_ensure_warsaw_tz_handles_naive_and_aware():
     assert aware_warsaw.tzinfo == WARSAW_TZ
     assert aware_warsaw.hour == 12
 
-    from datetime import timezone
-    utc_dt = datetime(2026, 12, 23, 11, 0, tzinfo=timezone.utc)
+    utc_dt = datetime(2026, 12, 23, 11, 0, tzinfo=UTC)
     converted = ensure_warsaw_tz(utc_dt)
     assert converted.tzinfo == WARSAW_TZ
     assert converted.hour == 12
@@ -64,7 +67,9 @@ def test_save_hourly_upsert_and_48h_retention(repo):
     old_ts = base - timedelta(hours=49)
 
     repo.save_hourly(old_ts, avg_index=3.0, stations_count=100, pm10_avg=30.0)
-    repo.save_hourly(base, avg_index=2.1, stations_count=110, pm10_avg=20.0, pm25_avg=10.0)
+    repo.save_hourly(
+        base, avg_index=2.1, stations_count=110, pm10_avg=20.0, pm25_avg=10.0
+    )
     repo.save_hourly(
         base.replace(minute=55, second=0),
         avg_index=2.4,
@@ -103,9 +108,15 @@ def test_get_hourly_history_sorted_ascending(repo):
 
 def test_update_daily_summary_asymmetric_averages_from_hourly(repo):
     day = date(2026, 12, 23)
-    repo.save_hourly(datetime(2026, 12, 23, 10, 0, tzinfo=WARSAW_TZ), avg_index=2.0, pm10_avg=10.0)
-    repo.save_hourly(datetime(2026, 12, 23, 11, 0, tzinfo=WARSAW_TZ), avg_index=2.0, pm10_avg=20.0)
-    repo.save_hourly(datetime(2026, 12, 23, 12, 0, tzinfo=WARSAW_TZ), avg_index=5.0, pm10_avg=30.0)
+    repo.save_hourly(
+        datetime(2026, 12, 23, 10, 0, tzinfo=WARSAW_TZ), avg_index=2.0, pm10_avg=10.0
+    )
+    repo.save_hourly(
+        datetime(2026, 12, 23, 11, 0, tzinfo=WARSAW_TZ), avg_index=2.0, pm10_avg=20.0
+    )
+    repo.save_hourly(
+        datetime(2026, 12, 23, 12, 0, tzinfo=WARSAW_TZ), avg_index=5.0, pm10_avg=30.0
+    )
     repo.update_daily_summary(day)
 
     latest = repo.get_latest_summary()
@@ -120,9 +131,13 @@ def test_update_daily_summary_asymmetric_averages_from_hourly(repo):
 
 def test_update_daily_summary_idempotent_for_same_hour(repo):
     day = date(2026, 12, 23)
-    repo.save_hourly(datetime(2026, 12, 23, 18, 10, tzinfo=WARSAW_TZ), avg_index=2.0, pm10_avg=15.0)
+    repo.save_hourly(
+        datetime(2026, 12, 23, 18, 10, tzinfo=WARSAW_TZ), avg_index=2.0, pm10_avg=15.0
+    )
     repo.update_daily_summary(day)
-    repo.save_hourly(datetime(2026, 12, 23, 18, 40, tzinfo=WARSAW_TZ), avg_index=3.0, pm10_avg=25.0)
+    repo.save_hourly(
+        datetime(2026, 12, 23, 18, 40, tzinfo=WARSAW_TZ), avg_index=3.0, pm10_avg=25.0
+    )
     repo.update_daily_summary(day)
 
     latest = repo.get_latest_summary()
@@ -136,8 +151,12 @@ def test_update_daily_summary_idempotent_for_same_hour(repo):
 
 def test_update_daily_summary_preserves_zero_values(repo):
     day = date(2026, 12, 23)
-    repo.save_hourly(datetime(2026, 12, 23, 8, 0, tzinfo=WARSAW_TZ), avg_index=1.0, so2_avg=0.0)
-    repo.save_hourly(datetime(2026, 12, 23, 9, 0, tzinfo=WARSAW_TZ), avg_index=1.0, so2_avg=10.0)
+    repo.save_hourly(
+        datetime(2026, 12, 23, 8, 0, tzinfo=WARSAW_TZ), avg_index=1.0, so2_avg=0.0
+    )
+    repo.save_hourly(
+        datetime(2026, 12, 23, 9, 0, tzinfo=WARSAW_TZ), avg_index=1.0, so2_avg=10.0
+    )
     repo.update_daily_summary(day)
 
     latest = repo.get_latest_summary()
