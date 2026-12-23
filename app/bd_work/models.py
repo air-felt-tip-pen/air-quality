@@ -1,8 +1,8 @@
-from datetime import datetime
+from datetime import date, datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, Float, ForeignKey, Integer, String, create_engine, func
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
+from sqlalchemy import Date, DateTime, Float, Integer, String, Text, create_engine, inspect, text
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from app.config import DB_PATH, DB_URL
 
@@ -17,73 +17,77 @@ class Base(DeclarativeBase):
     pass
 
 
-class ParsingLog(Base):
+class PipelineRun(Base):
     """
-    Table for run logs, station count, and time for each step.
+    Execution log table for each pipeline run.
     """
 
-    __tablename__ = "parsing_logs"
+    __tablename__ = "pipeline_runs"
 
     id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
-    successful: Mapped[bool] = mapped_column(Boolean, default=True)
-    stations_count: Mapped[int] = mapped_column(Integer, default=0)
-
-    parse_time: Mapped[float] = mapped_column(Float, default=0.0)
-    clean_time: Mapped[float] = mapped_column(Float, default=0.0)
-    json_time: Mapped[float] = mapped_column(Float, default=0.0)
-    analyze_time: Mapped[float] = mapped_column(Float, default=0.0)
-    total_time: Mapped[float] = mapped_column(Float, default=0.0)
-    error_message: Mapped[Optional[str]] = mapped_column(String(255), nullable=True)
-
-    summary: Mapped[Optional["AirQualitySummary"]] = relationship(
-        back_populates="log",
-        uselist=False,
-        cascade="all, delete-orphan",
-    )
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    duration_sec: Mapped[float] = mapped_column(Float, default=0.0)
+    parse_sec: Mapped[float] = mapped_column(Float, default=0.0)
+    db_sec: Mapped[float] = mapped_column(Float, default=0.0)
+    charts_sec: Mapped[float] = mapped_column(Float, default=0.0)
+    stations_total: Mapped[int] = mapped_column(Integer, default=0)
+    sensors_loaded: Mapped[int] = mapped_column(Integer, default=0)
+    status: Mapped[str] = mapped_column(String(10), nullable=False)
+    error_message: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
 
     def __repr__(self) -> str:
-        """
-        Return text representation of the log object.
-        """
         return (
-            f"ParsingLog(id={self.id!r}, successful={self.successful!r}, "
-            f"stations={self.stations_count!r}, total_time={self.total_time!r}s)"
+            f"PipelineRun(id={self.id!r}, status={self.status!r}, "
+            f"stations={self.stations_total!r}, duration_sec={self.duration_sec!r})"
         )
 
 
-class AirQualitySummary(Base):
+class HourlyIndexHistory(Base):
     """
-    Table for main air quality results from analyzer.
+    Rolling hourly history of average air quality index and key pollutants.
     """
 
-    __tablename__ = "air_quality_summaries"
+    __tablename__ = "hourly_index_history"
 
-    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
-    log_id: Mapped[int] = mapped_column(ForeignKey("parsing_logs.id"), unique=True)
-
-    best_voivodeship: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    best_voivodeship_pm10: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    worst_voivodeship: Mapped[Optional[str]] = mapped_column(String(50), nullable=True)
-    worst_voivodeship_pm10: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-
-    best_powiat: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    best_powiat_pm10: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    worst_powiat: Mapped[Optional[str]] = mapped_column(String(100), nullable=True)
-    worst_powiat_pm10: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-
-    avg_poland_pm10: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-    avg_index_rank: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
-
-    log: Mapped["ParsingLog"] = relationship(back_populates="summary")
+    timestamp_hour: Mapped[datetime] = mapped_column(DateTime(timezone=True), primary_key=True)
+    avg_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    stations_count: Mapped[int] = mapped_column(Integer, default=0)
+    pm10_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pm25_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    o3_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    no2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    so2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
 
     def __repr__(self) -> str:
-        """
-        Return text representation of the summary object.
-        """
         return (
-            f"AirQualitySummary(id={self.id!r}, best_woj={self.best_voivodeship!r}, "
-            f"worst_woj={self.worst_voivodeship!r}, avg_pm10={self.avg_poland_pm10!r})"
+            f"HourlyIndexHistory(timestamp_hour={self.timestamp_hour!r}, "
+            f"avg_index={self.avg_index!r}, stations_count={self.stations_count!r})"
+        )
+
+
+class DailySummary(Base):
+    """
+    Aggregated daily air quality summary.
+    """
+
+    __tablename__ = "daily_summaries"
+
+    date: Mapped[date] = mapped_column(Date, primary_key=True)
+    avg_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    min_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    max_index: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pm10_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    pm25_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    o3_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    no2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    so2_avg: Mapped[Optional[float]] = mapped_column(Float, nullable=True)
+    dominant_pollutant: Mapped[Optional[str]] = mapped_column(String(20), nullable=True)
+    samples_count: Mapped[int] = mapped_column(Integer, default=0)
+
+    def __repr__(self) -> str:
+        return (
+            f"DailySummary(date={self.date!r}, avg_index={self.avg_index!r}, "
+            f"dominant_pollutant={self.dominant_pollutant!r})"
         )
 
 
@@ -98,8 +102,29 @@ def get_engine(db_url: str = DEFAULT_DB_URL):
 
 def init_db(engine=None) -> None:
     """
-    Create database tables if the database runs for the first time.
+    Create database tables, recreating them if an older schema is detected.
     :param engine: SQLAlchemy engine object (optional)
     """
     target_engine = engine or get_engine()
+    expected = set(Base.metadata.tables.keys())
+    inspector = inspect(target_engine)
+    existing = {name for name in inspector.get_table_names() if not name.startswith("sqlite_")}
+
+    needs_recreate = False
+    if existing:
+        if existing != expected:
+            needs_recreate = True
+        else:
+            for table_name, table_obj in Base.metadata.tables.items():
+                existing_cols = {col["name"] for col in inspector.get_columns(table_name)}
+                expected_cols = {col.name for col in table_obj.columns}
+                if existing_cols != expected_cols:
+                    needs_recreate = True
+                    break
+
+    if needs_recreate:
+        with target_engine.begin() as conn:
+            for table in existing:
+                conn.execute(text(f'DROP TABLE IF EXISTS "{table}"'))
+
     Base.metadata.create_all(target_engine)

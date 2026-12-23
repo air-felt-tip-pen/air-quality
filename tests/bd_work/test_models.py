@@ -1,68 +1,75 @@
 import pytest
-from sqlalchemy import inspect
-from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session
+from sqlalchemy import inspect, text
 
-from app.bd_work.models import AirQualitySummary, ParsingLog, get_engine, init_db
+from app.bd_work.models import get_engine, init_db
 
 
 @pytest.fixture
 def memory_engine():
     engine = get_engine("sqlite:///:memory:")
-    init_db(engine)
     try:
         yield engine
     finally:
         engine.dispose()
 
 
-def test_init_db_creates_expected_tables_and_columns(memory_engine):
+def test_init_db_creates_three_tables_columns_and_pks(memory_engine):
+    init_db(memory_engine)
     inspector = inspect(memory_engine)
     tables = set(inspector.get_table_names())
-    assert {"parsing_logs", "air_quality_summaries"}.issubset(tables)
+    assert {"pipeline_runs", "hourly_index_history", "daily_summaries"}.issubset(tables)
 
-    log_cols = {c["name"] for c in inspector.get_columns("parsing_logs")}
+    run_cols = {c["name"] for c in inspector.get_columns("pipeline_runs")}
     assert {
         "id",
-        "created_at",
-        "successful",
-        "stations_count",
-        "parse_time",
-        "clean_time",
-        "json_time",
-        "analyze_time",
-        "total_time",
+        "started_at",
+        "duration_sec",
+        "parse_sec",
+        "db_sec",
+        "charts_sec",
+        "stations_total",
+        "sensors_loaded",
+        "status",
         "error_message",
-    }.issubset(log_cols)
+    }.issubset(run_cols)
+    assert inspector.get_pk_constraint("pipeline_runs")["constrained_columns"] == ["id"]
 
-    summary_cols = {c["name"] for c in inspector.get_columns("air_quality_summaries")}
+    hourly_cols = {c["name"] for c in inspector.get_columns("hourly_index_history")}
     assert {
-        "id",
-        "log_id",
-        "best_voivodeship",
-        "best_voivodeship_pm10",
-        "worst_voivodeship",
-        "worst_voivodeship_pm10",
-        "best_powiat",
-        "best_powiat_pm10",
-        "worst_powiat",
-        "worst_powiat_pm10",
-        "avg_poland_pm10",
-        "avg_index_rank",
-    }.issubset(summary_cols)
+        "timestamp_hour",
+        "avg_index",
+        "stations_count",
+        "pm10_avg",
+        "pm25_avg",
+        "o3_avg",
+        "no2_avg",
+        "so2_avg",
+    }.issubset(hourly_cols)
+    assert inspector.get_pk_constraint("hourly_index_history")["constrained_columns"] == ["timestamp_hour"]
+
+    daily_cols = {c["name"] for c in inspector.get_columns("daily_summaries")}
+    assert {
+        "date",
+        "avg_index",
+        "min_index",
+        "max_index",
+        "pm10_avg",
+        "pm25_avg",
+        "o3_avg",
+        "no2_avg",
+        "so2_avg",
+        "dominant_pollutant",
+        "samples_count",
+    }.issubset(daily_cols)
+    assert inspector.get_pk_constraint("daily_summaries")["constrained_columns"] == ["date"]
 
 
-def test_parsing_log_summary_relationship_and_unique_constraint(memory_engine):
-    with Session(memory_engine) as session:
-        log = ParsingLog(successful=True, stations_count=5, total_time=1.2)
-        log.summary = AirQualitySummary(best_voivodeship="LUBELSKIE", avg_poland_pm10=18.5)
-        session.add(log)
-        session.commit()
-        log_id = log.id
+def test_init_db_recreates_old_two_table_schema(memory_engine):
+    with memory_engine.begin() as conn:
+        conn.execute(text("CREATE TABLE parsing_logs (id INTEGER PRIMARY KEY)"))
+        conn.execute(text("CREATE TABLE air_quality_summaries (id INTEGER PRIMARY KEY)"))
 
-    with Session(memory_engine) as session:
-        duplicate = AirQualitySummary(log_id=log_id, best_voivodeship="MAZOWIECKIE")
-        session.add(duplicate)
-        with pytest.raises(IntegrityError):
-            session.commit()
-        session.rollback()
+    init_db(memory_engine)
+    inspector = inspect(memory_engine)
+    tables = {name for name in inspector.get_table_names() if not name.startswith("sqlite_")}
+    assert tables == {"pipeline_runs", "hourly_index_history", "daily_summaries"}

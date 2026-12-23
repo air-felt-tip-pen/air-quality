@@ -1,3 +1,4 @@
+from datetime import date, datetime
 from pathlib import Path
 import pandas as pd
 
@@ -5,7 +6,8 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
-from app.config import FIGURE_DIR, INDEX_COLORS
+from app.bd_work.repository import ensure_warsaw_tz
+from app.config import FIGURE_DIR, INDEX_COLORS, WARSAW_TZ
 
 DEFAULT_FIGURE_DIR = FIGURE_DIR
 
@@ -89,3 +91,73 @@ class AirQualityPlotter:
         )
         ax.set_title(f"Rozkład stacji według indeksu GIOŚ (godz. {hour})")
         self._save_figure(fig, "index_distribution.png")
+
+    def plot_daily_index_line(
+        self,
+        hourly_rows,
+        filename: str = "daily_index_trend.png",
+        target_date: date | None = None,
+    ) -> None:
+        """
+        Draw an inverted line chart of average hourly air quality index (1 on top, 6 at bottom)
+        on a fixed 24-hour axis (00:00–23:00) for a single calendar date.
+        """
+        labels = [
+            "Bardzo dobry",
+            "Dobry",
+            "Umiarkowany",
+            "Dostateczny",
+            "Zły",
+            "Bardzo zły",
+        ]
+        spans = [
+            (0.8, 1.5, labels[0]),
+            (1.5, 2.5, labels[1]),
+            (2.5, 3.5, labels[2]),
+            (3.5, 4.5, labels[3]),
+            (4.5, 5.5, labels[4]),
+            (5.5, 6.2, labels[5]),
+        ]
+
+        normalized_rows = [
+            (ensure_warsaw_tz(row.timestamp_hour), row.avg_index)
+            for row in hourly_rows
+            if row.avg_index is not None
+        ]
+
+        if target_date is not None:
+            chart_date = target_date
+        elif normalized_rows:
+            chart_date = max(ts for ts, _ in normalized_rows).date()
+        else:
+            chart_date = datetime.now(WARSAW_TZ).date()
+
+        day_points: dict[int, float] = {}
+        for ts, val in sorted(normalized_rows, key=lambda item: item[0]):
+            if ts.date() == chart_date:
+                day_points[ts.hour] = val
+
+        fig, ax = plt.subplots(figsize=(11, 5.0))
+        for low, high, label in spans:
+            ax.axhspan(low, high, color=self.INDEX_COLORS.get(label, "#bdc3c7"), alpha=0.15)
+
+        hours = list(range(24))
+        ax.set_xlim(-0.5, 23.5)
+        ax.set_xticks(hours)
+        ax.set_xticklabels([f"{h:02d}:00" for h in hours], rotation=45, ha="right", fontsize=8)
+        ax.set_ylim(6.2, 0.8)
+        ax.set_yticks([1, 2, 3, 4, 5, 6])
+        ax.set_yticklabels(labels)
+        ax.grid(axis="x", alpha=0.35)
+        ax.set_xlabel("Godzina")
+        ax.set_title(f"Trend średniego indeksu jakości powietrza ({chart_date.isoformat()})")
+
+        if day_points:
+            x_vals = sorted(day_points.keys())
+            y_vals = [day_points[h] for h in x_vals]
+            if len(x_vals) == 1:
+                ax.plot(x_vals, y_vals, marker="o", markersize=8, linestyle="None", color="#2c3e50", zorder=4)
+            else:
+                ax.plot(x_vals, y_vals, marker="o", markersize=6, linewidth=2, color="#2c3e50", zorder=4)
+
+        self._save_figure(fig, filename)

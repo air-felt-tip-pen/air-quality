@@ -1,10 +1,11 @@
+from datetime import datetime
 import json
 import logging
 from pathlib import Path
 from pprint import pformat
 from time import perf_counter
 
-from app.config import DATA_DIR
+from app.config import DATA_DIR, TARGET_POLLUTANTS, WARSAW_TZ
 from app.parsers.gios_parser import GiosParser
 from app.normalizers.data_normalizer import DataNormalizer
 from app.analytics.analyzer import AirQualityAnalyzer
@@ -72,10 +73,13 @@ class BackEnd:
             "json_time": 0.0,
             "analyze_time": 0.0,
             "db_time": 0.0,
+            "charts_sec": 0.0,
             "total_time": 0.0,
         }
+        started_at = datetime.now(WARSAW_TZ)
         total_start = perf_counter()
         stations_count = 0
+        sensors_loaded = 0
 
         try:
             logger.info("Start parsing...")
@@ -87,6 +91,11 @@ class BackEnd:
             logger.info("Start cleaning...")
             clean_data = self._timed("clean_time", self.normalizer.clean, data)
             stations_count = sum(len(stations) for stations in clean_data.values())
+            sensors_loaded = sum(
+                st.get("sensors_count", len(st.get("sensors", {})))
+                for stations in clean_data.values()
+                for st in stations
+            )
             logger.info("Cleaning finished in %.2fs", self.timings["clean_time"])
 
             logger.info("Start dumping to JSON...")
@@ -97,24 +106,73 @@ class BackEnd:
             summary_stats = self._timed("analyze_time", self.analyzer.analyze, clean_data)
             logger.info("Analyzing finished in %.2fs", self.timings["analyze_time"])
 
-            self.timings["total_time"] = round(perf_counter() - total_start, 4)
+            df = self.analyzer.data
+            timestamp_hour = started_at
+            if not df.empty and "data_hour" in df:
+                valid_hours = df["data_hour"].dropna()
+                if not valid_hours.empty:
+                    try:
+                        parsed_dt = datetime.fromisoformat(str(valid_hours.max()).strip())
+                        if parsed_dt.tzinfo is None:
+                            timestamp_hour = parsed_dt.replace(tzinfo=WARSAW_TZ)
+                        else:
+                            timestamp_hour = parsed_dt.astimezone(WARSAW_TZ)
+                    except ValueError:
+                        timestamp_hour = started_at
+            timestamp_hour = timestamp_hour.replace(minute=0, second=0, microsecond=0)
+
+            avg_index = None
+            if not df.empty and "index_rank" in df:
+                rank_series = df["index_rank"].dropna()
+                if not rank_series.empty:
+                    avg_index = round(float(rank_series.mean()), 2)
+
+            pollutant_avgs: dict[str, float | None] = {}
+            for code in TARGET_POLLUTANTS:
+                if not df.empty and code in df:
+                    series = df[code].dropna()
+                    pollutant_avgs[code] = round(float(series.mean()), 2) if not series.empty else None
+                else:
+                    pollutant_avgs[code] = None
 
             db_start = perf_counter()
-            self.repository.save_run(
-                successful=True,
+            self.repository.save_hourly(
+                timestamp_hour=timestamp_hour,
+                avg_index=avg_index,
                 stations_count=stations_count,
-                timings=self.timings,
-                summary_data=summary_stats,
+                pm10_avg=pollutant_avgs.get("PM10"),
+                pm25_avg=pollutant_avgs.get("PM2.5"),
+                o3_avg=pollutant_avgs.get("O3"),
+                no2_avg=pollutant_avgs.get("NO2"),
+                so2_avg=pollutant_avgs.get("SO2"),
             )
+            self.repository.update_daily_summary(timestamp_hour.date())
+            logger.info("Daily summary updated in daily_summaries for %s", timestamp_hour.date())
+            hourly_rows = self.repository.get_hourly_history(hours=24)
             self.timings["db_time"] = round(perf_counter() - db_start, 4)
+
+            charts_start = perf_counter()
+            self.analyzer.plotter.plot_daily_index_line(hourly_rows, target_date=timestamp_hour.date())
+            self.timings["charts_sec"] = round(perf_counter() - charts_start, 4)
+
             self.timings["total_time"] = round(perf_counter() - total_start, 4)
+            self.repository.save_run(
+                started_at=started_at,
+                duration_sec=self.timings["total_time"],
+                parse_sec=self.timings["parse_time"],
+                db_sec=self.timings["db_time"],
+                charts_sec=self.timings["charts_sec"],
+                stations_total=stations_count,
+                sensors_loaded=sensors_loaded,
+                status="SUCCESS",
+            )
             logger.info("Database save finished in %.2fs", self.timings["db_time"])
 
             logger.info("Timings summary:\n%s", pformat(self.timings))
             if summary_stats:
-                logger.info("Summary stats saved to DB:\n%s", pformat(summary_stats))
+                logger.info("Summary stats calculated (logged only):\n%s", pformat(summary_stats))
             else:
-                logger.info("Summary stats saved to DB: empty")
+                logger.info("Summary stats calculated (logged only): empty")
 
             return {
                 "successful": True,
@@ -128,9 +186,14 @@ class BackEnd:
             self.timings["total_time"] = round(perf_counter() - total_start, 4)
             try:
                 self.repository.save_run(
-                    successful=False,
-                    stations_count=stations_count,
-                    timings=self.timings,
+                    started_at=started_at,
+                    duration_sec=self.timings["total_time"],
+                    parse_sec=self.timings["parse_time"],
+                    db_sec=self.timings["db_time"],
+                    charts_sec=self.timings["charts_sec"],
+                    stations_total=stations_count,
+                    sensors_loaded=sensors_loaded,
+                    status="FAILED",
                     error_message=str(exc),
                 )
             except Exception:
